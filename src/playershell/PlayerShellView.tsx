@@ -117,6 +117,7 @@ import {
 } from './likeBurstAnimation';
 import { LiveBottomBarView, LIVE_BOTTOM_BAR_HEIGHT } from './LiveBottomBarView';
 import { LiveMoreMenuView } from './LiveMoreMenuView';
+import type { ModerationModel } from '../moderation/ModerationModel';
 import { UpcomingCountdownView } from './UpcomingCountdownView';
 import { PlaybackProgressBarView } from './PlaybackProgressBarView';
 import { LiveNowPillView } from './LiveNowPillView';
@@ -288,6 +289,14 @@ export interface PlayerShellViewProps {
    * `nickname.present(false)`. Default falls back to the rail route (demo / standalone).
    */
   readonly onNickname?: () => void;
+  /**
+   * 留言檢舉與封鎖（rb-rn-comment-moderation，design D12）：唯讀 bridge（綁 `template.moderation`）。**非 `undefined`
+   * 且啟用**（`showsMoreButton`）時：LIVE 底部 bar 的「⋯」**取代分享鈕的位置**（分享收進「更多」選單）、「更多」選單
+   * 多第 3 格「封鎖名單」（點擊先關閉選單、再 `openBlockList()`）。`showsMoreButton` 每次（template 通知觸發的）
+   * 重繪現讀，所以設定晚到（`/sdk/config` 背景刷新）也會更新。省略（standalone / snapshot / demo）→ 與改動前
+   * 逐位元相同。
+   */
+  readonly moderationModel?: ModerationModel;
   /**
    * VOD now-introducing 卡片 body tap → host opens THAT product's detail
    * (rb-rn-now-introducing-real-image-carousel，問題 9/10). Unlike {@link onOpenProduct}
@@ -929,6 +938,7 @@ export function PlayerShellView(props: PlayerShellViewProps): ReactElement {
     onTapPinnedProduct,
     onComment,
     onNickname,
+    moderationModel,
     onTapNowIntroducingProduct,
     live = false,
     onInfoPanelOpenChange,
@@ -951,6 +961,9 @@ export function PlayerShellView(props: PlayerShellViewProps): ReactElement {
   // column holding the header + side rail takes it as padding.
   const safeArea = useLBSafeAreaInsets();
   const safeAreaPadding = lbSafeAreaPaddingStyle(safeArea);
+
+  // 留言檢舉與封鎖入口（rb-rn-comment-moderation）：每次重繪現讀（getter 不快取），未接 / 未啟用 → false。
+  const showsModerationEntry = moderationModel?.showsMoreButton ?? false;
 
   // Coalesced re-read tick. The template's `subscribe()` carries NO diff — on
   // each notify we bump the tick so React re-renders and we re-read every getter
@@ -2034,6 +2047,8 @@ export function PlayerShellView(props: PlayerShellViewProps): ReactElement {
             // `moreMenuOpen` state setter，MUST NOT 經 `handleRailTap`（那是側欄既有、獨立的派送
             // 鏈，這裡是全新、獨立的 intent，見側欄呼叫處的對應註解）。
             onMore={() => setMoreMenuOpen(true)}
+            // 留言檢舉與封鎖啟用 → 正常直播的「⋯」取代分享鈕（見 `LiveBottomBarView.showsMore`）。
+            showsMore={showsModerationEntry}
           />
         </View>
       ) : null}
@@ -2348,6 +2363,16 @@ export function PlayerShellView(props: PlayerShellViewProps): ReactElement {
             setMoreMenuOpen(false);
             handleRailTap(LBSideRailKind.ServiceLink);
           }}
+          // 留言檢舉與封鎖啟用 → 多第 3 格「封鎖名單」：先關閉本選單、再轉發 `openBlockList()`
+          // （單一 sheet 語意，與分享 / 客服一致）。未啟用 → `undefined` → 像素與改動前相同。
+          onBlockList={
+            showsModerationEntry
+              ? (): void => {
+                  setMoreMenuOpen(false);
+                  moderationModel?.openBlockList();
+                }
+              : undefined
+          }
         />
       </BottomSheetPresenter>
 

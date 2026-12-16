@@ -31,6 +31,8 @@ import { ProductSheetsView } from '../productsheets/ProductSheetsView';
 import { MomentsView } from '../moments/MomentsView';
 import { MomentsModel } from '../moments/MomentsModel';
 import { GapSurfacesOverlayView } from '../gapsurfaces/GapSurfacesOverlayView';
+import { ModerationModel } from '../moderation/ModerationModel';
+import { ModerationOverlayView } from '../moderation/ModerationOverlayView';
 
 import { ChatComposerBar } from './ChatComposerBar';
 import type { LivebuyPlayerConfig } from './LivebuyPlayerConfig';
@@ -131,6 +133,11 @@ export function LivebuyPlayerOverlays(props: LivebuyPlayerOverlaysProps): ReactE
     liveDuration = '',
   } = props;
   const template = attachment.template;
+
+  // 留言檢舉與封鎖（rb-rn-comment-moderation）：唯讀 bridge，綁 `template.moderation`。getter 皆現讀 view-model，
+  // 所以以 template 為 key 建一次即可；頻道 shopId 由 `LivebuyPlayer` 經 `feedChannelToTemplate` →
+  // `template.handleChannelShopId` 餵入（`moderation.shopIdProvider` 讀同一個值，封鎖名單不會以空 shopId 取資料）。
+  const moderation = useMemo(() => new ModerationModel(template), [template]);
 
   // rb-rn-player-direct-close-button — resolve the SAME way `CollapsibleLivebuyPlayer` does (shared
   // pure function), so the header button's icon and the presenter's actual close behaviour never
@@ -368,6 +375,7 @@ export function LivebuyPlayerOverlays(props: LivebuyPlayerOverlaysProps): ReactE
           onComment={shell.onComment}
           // LIVE 底部 bar 暱稱按鈕 → 本地呈現 設定暱稱 modal（parity iOS / Android；不走 host 轉接的 rail 出口）。
           onNickname={shell.onNickname}
+          moderationModel={moderation}
           // VOD now-introducing 卡片 body tap → 開該商品明細（core simulateProductTap），重用
           // 既有 sheet product-tap 出口（rb-rn-now-introducing-real-image-carousel，問題 9/10）。
           // 真實圖 `live` 沿用此 container 對 <ProductSheetsView> 的傳遞（見下方 Surface 3 呼叫，
@@ -445,6 +453,8 @@ export function LivebuyPlayerOverlays(props: LivebuyPlayerOverlaysProps): ReactE
           // rb-rn-event-join-gate:「加入活動」三層閘注入 overlay 自持的 FeedWinModel.joinEvent（唯一到
           // 得了 core 的 chokepoint）。onJoin 為 no-op 觀察者（join 由已被閘的 model.joinEvent 單一送出）。
           joinEventGate={joinEventGate}
+          chatCanLongPress={moderation.canOpenActions}
+          chatOnLongPress={moderation.openActions}
           onJoin={feed.onJoin}
           // 🔴 帶 email 的領獎提交（rb-rn-win-claim-email-flow —— EMAIL-LESS 已退役）。
           onSubmitClaim={feed.onSubmitClaim}
@@ -514,6 +524,11 @@ export function LivebuyPlayerOverlays(props: LivebuyPlayerOverlaysProps): ReactE
           onDismiss={gap.onDismiss}
         />
       </View>
+
+      {/* 留言檢舉與封鎖（rb-rn-comment-moderation，design D12）— 長按選單 / 檢舉理由 / 條款同意 / 封鎖名單 /
+          outcome toast 的宿主。閒置（從未出現過畫面也沒有 toast）→ `null`；未啟用時 view-model 狀態恆為 idle，
+          永遠不會畫出任何東西。壓在商品 sheet / gap-surface 之上、全螢幕 moments 與 composer 之下。 */}
+      <ModerationOverlayView model={moderation} theme={theme} />
 
       {/* On-demand chat composer (LIVE「留言...」pill opens it). */}
       <ChatComposerBar

@@ -47,6 +47,8 @@ import type { ReferenceUITheme } from '../theme';
 import { ShareFillGlyph } from './ShareFillGlyph';
 import { ContactGlyph } from './ContactGlyph';
 import { LBTestIDs } from '../testing/LBTestIDs';
+import { BlockGlyph } from '../moderation/BlockGlyph';
+import { ModerationTokens } from '../moderation/ModerationTokens';
 import { useLBSafeAreaInsets } from '../safearea/LBSafeArea';
 import { text, useReferenceUILanguage } from '../i18n';
 
@@ -69,6 +71,7 @@ const ROW_GAP = 20;
 
 const SHARE_LABEL = (): string => text('common_share');
 const CONTACT_LABEL = (): string => text('live_more_contact');
+const BLOCKLIST_LABEL = (): string => text('moderation_more_blocklist');
 
 /** Props for the {@link LiveMoreMenuView} surface. */
 export interface LiveMoreMenuProps {
@@ -81,6 +84,13 @@ export interface LiveMoreMenuProps {
    *  existing side-rail `serviceLink` host path, same as `VideoInfoPanel`'s
    *  `onContactMerchant`). Defaults to a no-op (demo / snapshot). */
   readonly onContactMerchant?: () => void;
+  /**
+   * 「封鎖名單」動作（留言檢舉與封鎖，rb-rn-comment-moderation，design D12 `live_more`：moderation 啟用時第 3 格
+   * 由 `blocklist` 取代 `placeholder1`）。**非 `undefined` 才畫第 3 格**（`BlockGlyph` + `moderation_more_blocklist`，
+   * 可見、可點）；`undefined`（預設 / 未啟用 / demo / snapshot）→ 第 3 格維持既有不可見佔位，像素與改動前相同。
+   * 「先關選單再開名單」是呼叫端（`PlayerShellView`）的職責，與分享 / 客服一致。
+   */
+  readonly onBlockList?: () => void;
 }
 
 /**
@@ -95,7 +105,7 @@ export interface LiveMoreMenuProps {
 export function LiveMoreMenuView(props: LiveMoreMenuProps): ReactElement {
   // rb-rn-i18n-string-table: subscribe to the reference-ui language so a runtime switch re-renders this surface.
   useReferenceUILanguage();
-  const { theme, onShare, onContactMerchant } = props;
+  const { theme, onShare, onContactMerchant, onBlockList } = props;
   // rb-rn-edge-to-edge-safe-area — same rule as `SheetScaffold`: the panel reaches the physical
   // bottom edge, its content stays above the navigation / gesture bar (bottom spacer) and clear of
   // side insets (horizontal padding). Nothing is added when the insets are zero.
@@ -156,7 +166,18 @@ export function LiveMoreMenuView(props: LiveMoreMenuProps): ReactElement {
             `opacity: 0` on a non-`Pressable` `View` of the SAME footprint approximates the
             design's `visibility: hidden` (RN has no `visibility` style) — occupies the row's
             spacing without painting or accepting touches. */}
-        <View style={{ width: ITEM_WIDTH, opacity: 0 }} pointerEvents="none" />
+        {onBlockList !== undefined ? (
+          <MenuItem
+            testID={LBTestIDs.liveMoreMenuBlockList}
+            theme={theme}
+            label={BLOCKLIST_LABEL()}
+            onTap={onBlockList}
+          >
+            <BlockGlyph color={theme.text} size={ModerationTokens.moreMenuIconSize} />
+          </MenuItem>
+        ) : (
+          <View style={{ width: ITEM_WIDTH, opacity: 0 }} pointerEvents="none" />
+        )}
         <View style={{ width: ROW_GAP }} />
         <View style={{ width: ITEM_WIDTH, opacity: 0 }} pointerEvents="none" />
       </View>

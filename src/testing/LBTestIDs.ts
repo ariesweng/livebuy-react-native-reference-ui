@@ -69,6 +69,8 @@ export const LBTestIDs = {
   liveMoreMenu: 'lb_live_more_menu',
   liveMoreMenuShare: 'lb_live_more_menu_share',
   liveMoreMenuContact: 'lb_live_more_menu_contact',
+  /** 更多選單第 3 格「封鎖名單」（僅留言檢舉與封鎖啟用時，rb-rn-comment-moderation）。 */
+  liveMoreMenuBlockList: 'lb_live_more_menu_blocklist',
   announceBanner: 'lb_announce_banner',
   pinnedCard: 'lb_pinned_card',
   pinnedCardClose: 'lb_pinned_card_close',
@@ -289,6 +291,33 @@ export const LBTestIDs = {
   chatComposer: 'lb_chat_composer',
   chatSend: 'lb_chat_send',
   chatComposerDismiss: 'lb_chat_composer_dismiss',
+
+  // ── 留言檢舉與封鎖（rb-rn-comment-moderation，design D12；值與 iOS / Android 逐字相同）──────
+  moderationActionSheet: 'lb_moderation_action_sheet',
+  moderationActionPreview: 'lb_moderation_action_preview',
+  moderationActionReport: 'lb_moderation_action_report',
+  moderationActionBlock: 'lb_moderation_action_block',
+  moderationActionBlockList: 'lb_moderation_action_blocklist',
+  moderationActionCancel: 'lb_moderation_action_cancel',
+  /** 聊天氣泡的長按目標（只掛在可長按的觀眾留言氣泡上）。 */
+  chatLineBubble: 'lb_chat_line_bubble',
+  moderationReportSheet: 'lb_moderation_report_sheet',
+  moderationReportNote: 'lb_moderation_report_note',
+  moderationReportNoteCounter: 'lb_moderation_report_note_counter',
+  moderationReportSubmit: 'lb_moderation_report_submit',
+  moderationReportContact: 'lb_moderation_report_contact',
+  moderationTermsDialog: 'lb_moderation_terms_dialog',
+  moderationTermsScrim: 'lb_moderation_terms_scrim',
+  moderationTermsLink: 'lb_moderation_terms_link',
+  moderationTermsAgree: 'lb_moderation_terms_agree',
+  moderationTermsDecline: 'lb_moderation_terms_decline',
+  moderationBlockListSheet: 'lb_moderation_blocklist_sheet',
+  moderationBlockListLoading: 'lb_moderation_blocklist_loading',
+  moderationBlockListEmpty: 'lb_moderation_blocklist_empty',
+  moderationBlockListFailed: 'lb_moderation_blocklist_failed',
+  moderationBlockListContact: 'lb_moderation_blocklist_contact',
+  /** outcome toast（`ModerationOverlayView`）。 */
+  moderationToast: 'lb_moderation_toast',
 } as const;
 
 export type LBTestID = (typeof LBTestIDs)[keyof typeof LBTestIDs];
@@ -381,4 +410,19 @@ export function livePinnedDot(index: number): string {
 /** Per-item now-introducing carousel page dot id. */
 export function nowIntroducingDot(index: number): string {
   return `lb_now_introducing_dot_${index}`;
+}
+
+/** 檢舉理由單選列 id（理由 id），例如 `moderationReportReason(3) === 'lb_moderation_report_reason_3'`。 */
+export function moderationReportReason(id: number): string {
+  return `lb_moderation_report_reason_${id}`;
+}
+
+/** 封鎖名單列 id，例如 `moderationBlockListRow('9') === 'lb_moderation_blocklist_row_9'`。 */
+export function moderationBlockListRow(blockId: string): string {
+  return `lb_moderation_blocklist_row_${blockId}`;
+}
+
+/** 封鎖名單「解除封鎖」鈕 id。 */
+export function moderationBlockListUnblock(blockId: string): string {
+  return `lb_moderation_blocklist_unblock_${blockId}`;
 }

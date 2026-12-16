@@ -288,6 +288,20 @@ export {
   GuestNameEditModal,
 } from './gapsurfaces/GapSurfacesOverlayView';
 
+// rb-rn-comment-moderation — 留言檢舉與封鎖（App Store Guideline 1.2，design D12）。PURELY ADDITIVE：
+// 唯讀 bridge `ModerationModel`（綁 `template.moderation`）+ 畫面宿主 `ModerationOverlayView`（長按選單 /
+// 檢舉理由 / 條款同意 / 封鎖名單 / outcome toast）+ 四個畫面本身 + 新 glyph `BlockGlyph`。drop-in
+// `LivebuyPlayer` 已自動組入；自組 UI 的 host 可單獨取用。全部沒有新增字串 key（用 `rb-comment-moderation-i18n`）。
+export { ModerationModel } from './moderation/ModerationModel';
+export type { ModerationScreen, ModerationToast } from './moderation/ModerationModel';
+export { ModerationOverlayView } from './moderation/ModerationOverlayView';
+export type { ModerationOverlayProps } from './moderation/ModerationOverlayView';
+export { ChatActionSheetView } from './moderation/ChatActionSheetView';
+export { ReportReasonSheetView } from './moderation/ReportReasonSheetView';
+export { TermsConsentDialogView } from './moderation/TermsConsentDialogView';
+export { BlockListSheetView } from './moderation/BlockListSheetView';
+export { BlockGlyph } from './moderation/BlockGlyph';
+
 // introduce-dropin-player-container-rn — the turnkey drop-in player CONTAINER
 // (integration / assembly layer, NOT an rb-* family). `LivebuyPlayer` takes the
 // GOLDEN NAME (D-0; the bare bridge was renamed `LivebuyPlayerCore` by the
@@ -432,5 +446,8 @@ export {
   momentHotCard,
   livePinnedDot,
   nowIntroducingDot,
+  moderationReportReason,
+  moderationBlockListRow,
+  moderationBlockListUnblock,
 } from './testing/LBTestIDs';
 export type { LBTestID } from './testing/LBTestIDs';

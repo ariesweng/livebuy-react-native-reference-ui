@@ -124,7 +124,7 @@ import { ActivitySheet } from './ActivitySheetView';
 // this container, not an independently host-composable surface.
 import { ActivityToastView } from './ActivityToastView';
 
-import type { DefaultPlayerTemplate } from 'livebuy-react-native-ui';
+import type { DefaultPlayerTemplate, FeedItem } from 'livebuy-react-native-ui';
 // rb-rn-win-claim-footer-links — PACKAGE-SCOPED DEEP PATH value imports (measured, NOT copied from
 // iOS/Android). `LBLegalLinks` / `LBURLOpenPolicy` are pure headless modules with ZERO
 // `react-native` dependency (their own file-header docs say so), so importing them directly avoids
@@ -323,7 +323,7 @@ export function legalLinkRoute(rawUrl: string): LegalLinkRoute {
  * lazy require is never evaluated under jest — same convention as `react-native-ui`'s
  * `defaultInAppBrowserOpener`.
  */
-function openLegalLink(rawUrl: string): void {
+export function openLegalLink(rawUrl: string): void {
   const route = legalLinkRoute(rawUrl);
   switch (route.kind) {
     case 'inApp': {
@@ -460,6 +460,14 @@ export interface FeedWinViewProps {
    * → baseline byte-identical (chat container `bottom` unchanged from before this prop existed).
    */
   readonly scrubBottomInset?: number;
+  /**
+   * 留言長按（rb-rn-comment-moderation，design D12 `onLineLongPress`）：判定某列能否長按的謂詞——容器傳
+   * `ModerationModel.canOpenActions`（moderation 啟用 **且** 一般觀眾留言）。與 {@link chatOnLongPress}
+   * 任一缺席（standalone / snapshot / 未啟用）→ 聊天 feed 不掛任何手勢，渲染樹與改動前逐位元相同。
+   */
+  readonly chatCanLongPress?: (item: FeedItem) => boolean;
+  /** 長按動作（容器傳 `ModerationModel.openActions`）。 */
+  readonly chatOnLongPress?: (item: FeedItem) => void;
 }
 
 /**
@@ -495,6 +503,8 @@ export function FeedWinView(props: FeedWinViewProps): ReactElement {
     moreMenuOpen = false,
     joinEventGate,
     scrubBottomInset = 0,
+    chatCanLongPress,
+    chatOnLongPress,
   } = props;
 
   // Coalesced re-read tick. The template's `subscribe()` carries NO diff — on
@@ -734,6 +744,8 @@ export function FeedWinView(props: FeedWinViewProps): ReactElement {
             pinned={model.pinned}
             // EventJoinLineRow 主播訊息氣泡 header（rb-rn-loading-announce-restyle）。
             hostName={model.hostName}
+            canLongPress={chatCanLongPress}
+            onLongPress={chatOnLongPress}
           />
         </View>
       ) : null}

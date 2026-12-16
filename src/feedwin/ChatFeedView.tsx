@@ -76,7 +76,7 @@
 //
 // jsx automatic runtime — no `import React`. Returns `ReactElement`.
 
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import {
   View,
   Text,
@@ -96,9 +96,11 @@ import { BagGlyph } from '../playershell/BagGlyph';
 import { MegaphoneGlyph } from '../playershell/MegaphoneGlyph';
 import { SearchGlyph } from '../productsheets/SearchGlyph';
 import { ArrowDownGlyph } from './ArrowDownGlyph';
+import { MODERATION_LONG_PRESS_MILLIS, chatLongPressAction } from '../moderation/ModerationModel';
 import { PersonBadgePlusGlyph, TrophyGlyph } from './ActivityTierGlyphs';
 import { CrownGlyph } from './CrownGlyph';
 import { PinFillGlyph } from './PinFillGlyph';
+import { ReplyGlyph } from './ReplyGlyph';
 import { SparklesGlyph } from './SparklesGlyph';
 import { text, useReferenceUILanguage } from '../i18n';
 
@@ -113,7 +115,9 @@ import { text, useReferenceUILanguage } from '../i18n';
 const ON_GLASS = '#FFFFFF';
 /** Join-tier (進場) activity text — white@0.9 (lowest-key). */
 const ON_GLASS_JOIN_TEXT = 'rgba(255,255,255,0.9)';
-/** On-glass dim `rgba(255,255,255,0.72)` (已參加 chip text). */
+/** On-glass dim `rgba(255,255,255,0.72)`. Its last call site (`HostChatRow`'s quote-box text) was
+ *  removed by rb-rn-chat-ai-tag-reply-line (design D11 — the quote line now uses
+ *  `CHAT_REPLY_LINE_COLOR`); the constant is kept so existing references in docs / specs stay valid. */
 const ON_GLASS_DIM = 'rgba(255,255,255,0.72)';
 /** General-audience `ChatLineRow` nickname-prefix pink `#FBB0B7` (rb-rn-chat-audience-bubble-
  *  pink-nickname-full-lines — supersedes the prior `ON_GLASS_DIM` on this call site). Same
@@ -300,6 +304,13 @@ export interface ChatFeedProps {
    *  empty `Text` node next to the 「主播」badge). Real usage always routes through
    *  `FeedWinView` → `FeedWinModel.hostName`. */
   readonly hostName?: string;
+
+  // -- 留言長按（rb-rn-comment-moderation，design D12 `onLineLongPress`）-------
+  /** 判定某列能否長按（容器傳 `ModerationModel.canOpenActions`：moderation 啟用 **且** 一般觀眾留言）。
+   *  省略（預設 / demo / snapshot）→ 不掛任何手勢，渲染樹與改動前逐位元相同。 */
+  readonly canLongPress?: (item: FeedItem) => boolean;
+  /** 長按動作（容器傳 `ModerationModel.openActions`）。與 {@link canLongPress} 任一缺席 → 不掛手勢。 */
+  readonly onLongPress?: (item: FeedItem) => void;
 }
 
 /** Fraction of the screen height the SCROLLABLE chat occupies (anchored bottom), so
@@ -322,20 +333,36 @@ const SCROLLABLE_HEIGHT_FRACTION = 0.38;
 export function ChatFeed(props: ChatFeedProps): ReactElement {
   // rb-rn-i18n-string-table: subscribe to the reference-ui language so a runtime switch re-renders this surface.
   useReferenceUILanguage();
-  const { theme, items, onJoin, hostScrollable, pinned, hostName = '' } = props;
+  const { theme, items, onJoin, hostScrollable, pinned, hostName = '', canLongPress, onLongPress } = props;
   // `hostScrollable === true` (runtime) swaps in the scroll-up-for-history variant;
   // the default keeps the plain non-scrolling column so the structural snapshot has
   // NO ScrollView (baseline byte-identical). Parity with iOS/Android.
   return hostScrollable === true ? (
-    <ScrollableChatFeed theme={theme} items={items} onJoin={onJoin} pinned={pinned} hostName={hostName} />
+    <ScrollableChatFeed
+      theme={theme}
+      items={items}
+      onJoin={onJoin}
+      pinned={pinned}
+      hostName={hostName}
+      canLongPress={canLongPress}
+      onLongPress={onLongPress}
+    />
   ) : (
-    <StaticChatFeed theme={theme} items={items} onJoin={onJoin} pinned={pinned} hostName={hostName} />
+    <StaticChatFeed
+      theme={theme}
+      items={items}
+      onJoin={onJoin}
+      pinned={pinned}
+      hostName={hostName}
+      canLongPress={canLongPress}
+      onLongPress={onLongPress}
+    />
   );
 }
 
 /** The plain non-scrolling column (demo / snapshot baseline path — NO ScrollView). */
 function StaticChatFeed(props: ChatFeedProps): ReactElement {
-  const { theme, items, onJoin, pinned, hostName = '' } = props;
+  const { theme, items, onJoin, pinned, hostName = '', canLongPress, onLongPress } = props;
   const rows = items.filter(isChatFeedRow);
   return (
     <View testID={LBTestIDs.chatFeed} style={{ alignItems: 'flex-start' }}>
@@ -347,7 +374,7 @@ function StaticChatFeed(props: ChatFeedProps): ReactElement {
           testID={chatLine(index)}
           style={{ marginTop: index === 0 ? 0 : ROW_GAP, alignSelf: 'flex-start', maxWidth: '100%' }}
         >
-          {renderRow(theme, item, hostName, onJoin)}
+          {renderRow(theme, item, hostName, onJoin, canLongPress, onLongPress)}
         </View>
       ))}
     </View>
@@ -362,7 +389,7 @@ function StaticChatFeed(props: ChatFeedProps): ReactElement {
  * Parity with iOS `scrollableBody` + `rb-ios-chat-feed-scroll-bounded-height`.
  */
 function ScrollableChatFeed(props: ChatFeedProps): ReactElement {
-  const { theme, items, onJoin, pinned, hostName = '' } = props;
+  const { theme, items, onJoin, pinned, hostName = '', canLongPress, onLongPress } = props;
   const rows = items.filter(isChatFeedRow);
   const ref = useRef<ScrollView>(null);
   const atBottomRef = useRef(true);
@@ -420,7 +447,7 @@ function ScrollableChatFeed(props: ChatFeedProps): ReactElement {
             testID={chatLine(index)}
             style={{ marginTop: index === 0 ? 0 : ROW_GAP, alignSelf: 'flex-start', maxWidth: '100%' }}
           >
-            {renderRow(theme, item, hostName, onJoin)}
+            {renderRow(theme, item, hostName, onJoin, canLongPress, onLongPress)}
           </View>
         ))}
       </ScrollView>
@@ -471,6 +498,8 @@ function renderRow(
   item: Exclude<FeedItem, { kind: 'activity' }>,
   hostName: string,
   onJoin?: (eid: number, keyword: string) => void,
+  canLongPress?: (item: FeedItem) => boolean,
+  onLongPress?: (item: FeedItem) => void,
 ): ReactElement | null {
   switch (item.kind) {
     case 'chat':
@@ -482,6 +511,8 @@ function renderRow(
           isHost={item.isHost}
           isAI={item.isAI}
           replyText={item.replyText}
+          // 留言檢舉與封鎖：只有 `canLongPress` 判定可長按的觀眾留言氣泡才掛手勢（其餘 → null → 不掛）。
+          onBubbleLongPress={chatLongPressAction(item, canLongPress, onLongPress)}
         />
       );
     case 'eventJoin': {
@@ -537,9 +568,12 @@ function ChatLineRow(props: {
   isHost?: boolean;
   isAI?: boolean;
   replyText?: string;
+  /** 觀眾留言氣泡的長按動作（rb-rn-comment-moderation）。`null` / 省略 → 不掛手勢、渲染樹與改動前相同；
+   *  角色版型（`HostChatRow`）一律不掛（parity iOS `LBChatLineRow`：只有無角色的 `bubble` 路徑掛長按）。 */
+  onBubbleLongPress?: (() => void) | null;
 }): ReactElement {
-  const { theme, text, userName, isHost = false, isAI = false, replyText } = props;
-  // 群組① 真正的聊天：有角色 metadata → 角色版型（主播標 / 引用框 / AI 標）；皆 false → 觀眾留言
+  const { theme, text, userName, isHost = false, isAI = false, replyText, onBubbleLongPress = null } = props;
+  // 群組① 真正的聊天：有角色 metadata → 角色版型（主播標 / 引用列 / AI 標）；皆 false → 觀眾留言
   // （以下既有路徑，byte-identical）。Parity iOS `LBChatLineRow.hasRole`.
   const hasRole = isHost || isAI || (typeof replyText === 'string' && replyText.length > 0);
   if (hasRole) {
@@ -604,15 +638,7 @@ function ChatLineRow(props: {
           `moments.jsx` `LBChatLine` (lines ~429-452) and this file's own `HostChatRow` header
           both treat the nickname and the colon as separate nodes with the colon fixed white;
           this bubble now matches that pattern. */}
-      <View
-        style={{
-          flexShrink: 1,
-          backgroundColor: BUBBLE_FILL,
-          borderRadius: BUBBLE_RADIUS,
-          paddingHorizontal: 11,
-          paddingVertical: 5,
-        }}
-      >
+      <AudienceBubbleShell onLongPress={onBubbleLongPress}>
         <Text
           style={{
             color: ON_GLASS,
@@ -648,8 +674,47 @@ function ChatLineRow(props: {
             text
           )}
         </Text>
-      </View>
+      </AudienceBubbleShell>
     </View>
+  );
+}
+
+/** 觀眾留言氣泡的外殼樣式（與改動前的內聯 style 逐鍵相同）。 */
+const AUDIENCE_BUBBLE_STYLE = {
+  flexShrink: 1,
+  backgroundColor: BUBBLE_FILL,
+  borderRadius: BUBBLE_RADIUS,
+  paddingHorizontal: 11,
+  paddingVertical: 5,
+} as const;
+
+/**
+ * 觀眾留言氣泡外殼（rb-rn-comment-moderation，design D12 `onLineLongPress`）。
+ *
+ * `onLongPress == null`（預設 / 未啟用 / 不可長按）→ 與改動前完全相同的一個 plain `View`（零新增節點、零新增
+ * 手勢、零新增語意）。非 null → 同樣式的 `Pressable`，**命中範圍僅限氣泡本身**（氣泡以外的聊天疊層維持原本的
+ * 穿透 / 捲動行為）：按住 450ms（`delayLongPress`，設計稿 `setTimeout(…, 450)`）觸發；捲動開始時 RN 的
+ * responder 會取消按壓、長按不觸發。同時提供 TalkBack / VoiceOver 的自訂長按動作。
+ */
+function AudienceBubbleShell(props: {
+  onLongPress: (() => void) | null;
+  children: ReactNode;
+}): ReactElement {
+  const { onLongPress, children } = props;
+  if (onLongPress == null) return <View style={AUDIENCE_BUBBLE_STYLE}>{children}</View>;
+  return (
+    <Pressable
+      testID={LBTestIDs.chatLineBubble}
+      onLongPress={onLongPress}
+      delayLongPress={MODERATION_LONG_PRESS_MILLIS}
+      accessibilityActions={[{ name: 'longpress', label: text('moderation_action_title') }]}
+      onAccessibilityAction={(event) => {
+        if (event.nativeEvent.actionName === 'longpress') onLongPress();
+      }}
+      style={AUDIENCE_BUBBLE_STYLE}
+    >
+      {children}
+    </Pressable>
   );
 }
 
@@ -657,7 +722,7 @@ function ChatLineRow(props: {
 //
 // 群組① 真正的聊天：主播留言 / 主播回覆 / AI 回覆，以**版型**而非顏色區分（parity iOS
 // `LBChatLineRow` hasRole 分支）。24px accent 圖示軌（host = crown、AI = sparkles）+ 中性深色
-// 氣泡（header 名牌 + 回覆引用框 + 訊息本文）。引用框只顯引用文字（後端無引用者名稱）。
+// 氣泡（名稱上方引用列 + header 名牌 + 訊息本文；引用列樣式見下方 rb-rn-chat-ai-tag-reply-line 註解）。
 //
 // rb-rn-icon-parity-chatfeed-ai-host-badge: this rail's crown/sparkles glyph is a self-drawn
 // `react-native-svg` vector (`CrownGlyph` / `SparklesGlyph`, below), NOT an emoji — most emoji
@@ -672,7 +737,7 @@ function ChatLineRow(props: {
 // 2026-09-03) restyled the header: the bubble no longer染整片 `theme.accent`（改用與觀眾留言
 // 相同的中性深色 `BUBBLE_FILL`）；主播暱稱本身改成 accent 色底名牌（`roleTag(theme, userName,
 // true)`，內容＝暱稱本人），**取代**原本「名字文字 + 獨立『主播』實心標」兩個並排元素與固定字串
-// 「主播」；AI 外框標（`roleTag(theme, 'AI', false)`）不變、與 host 名牌並存；非主播的角色列
+// 「主播」；AI 標與 host 名牌並存（rb-rn-chat-ai-tag-reply-line 起改走實心灰底 `aiTag`）；非主播的角色列
 // （`hasRole===true && isHost===false`，例如僅帶 `replyText` 的少見組合）暱稱顏色改固定
 // `#FBB0B7`（粉色，取代原 `ON_GLASS`）；名字 / 名牌後方統一補一個冒號「：」（不論 `isHost`，只要
 // `hasName` 即渲染——R30 把冒號從「只有觀眾留言有」擴大成「所有訊息都有」，parity `ChatLineRow`
@@ -694,8 +759,24 @@ export function hostRailGlyph(isAI: boolean, color: string): ReactElement {
  *  沿用（rb-rn-chat-audience-bubble-pink-nickname-full-lines）；兩者 scope 不同故各自維持獨立常
  *  數，不合併，見該常數自己的 doc comment。 */
 const HOST_ROW_NON_HOST_NAME_COLOR = '#FBB0B7';
-/** 回覆引用框底 `rgba(0,0,0,0.30)` + 左側 accent 直條。 */
-const QUOTE_FILL = 'rgba(0,0,0,0.30)';
+
+// rb-rn-chat-ai-tag-reply-line（design D11，`design/contract/claude-design-sync.md`，工單
+// 202611192564，照網站 `.lb-ai-tag` / `.reply-info`）：
+//   - 「AI」標由透明 accent 外框改為實心灰底 `rgba(60,60,60,0.72)` + 白字、字重 500、不換行
+//     （`aiTag`，獨立於 `roleTag`，主播名牌不受影響）；名牌 ↔ AI 標間距 5 → 4（設計 `gap: 4`）。
+//   - 引用（主播回覆 / AI 回覆 / 歡迎訊息）由「名稱下方暗底框＋左 accent 直條」改為名稱**上方**一行
+//     灰字引用列：`ReplyGlyph`（9）＋ `replyText` 原文，皆 `#A0A0A0`、字級 10、單行尾端省略、與
+//     名稱列間距 3，無底框、無分隔線。`replyText` 是 view-model 給的完整引用字串，本層原樣顯示。
+//   - 刻意不改（D11）：頭像 slot（仍由 `SHOW_FEED_ICON_SLOT` 隱藏）與星星圖示、主播名牌樣式。
+
+/** 引用列文字 / 圖示顏色 `#A0A0A0`（D11，網站 `.reply-info`）。 */
+export const CHAT_REPLY_LINE_COLOR = '#A0A0A0';
+/** 引用列字級 10（D11，設計 `fontSize: 10`），乘 `theme.fontScale`。 */
+const CHAT_REPLY_LINE_FONT_SIZE = 10;
+/** 引用列圖示尺寸 9（D11，設計 `Icons.reply({ size: 9 })`）。 */
+const CHAT_REPLY_GLYPH_SIZE = 9;
+/** 「AI」標實心灰底 `rgba(60,60,60,0.72)`（D11，網站 `.lb-ai-tag`）。 */
+export const CHAT_AI_TAG_FILL = 'rgba(60,60,60,0.72)';
 
 function HostChatRow(props: {
   theme: ReferenceUITheme;
@@ -739,9 +820,30 @@ function HostChatRow(props: {
           style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: BUBBLE_RADIUS, backgroundColor: BUBBLE_FILL }}
         />
         <View style={{ paddingHorizontal: 11, paddingVertical: 6 }}>
+          {/* 引用列（主播回覆 / AI 回覆 / 歡迎訊息，D11）：名稱上方一行灰字，回覆圖示 + 引用原文，
+              單行省略、無框無線。 */}
+          {hasReply ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 3 }}>
+              <View style={{ marginRight: 4 }}>
+                <ReplyGlyph color={CHAT_REPLY_LINE_COLOR} size={CHAT_REPLY_GLYPH_SIZE} />
+              </View>
+              <Text
+                numberOfLines={1}
+                ellipsizeMode="tail"
+                style={{
+                  color: CHAT_REPLY_LINE_COLOR,
+                  fontSize: CHAT_REPLY_LINE_FONT_SIZE * theme.fontScale,
+                  fontWeight: '400',
+                  flexShrink: 1,
+                }}
+              >
+                {replyText}
+              </Text>
+            </View>
+          ) : null}
           {/* header：主播＝accent 色底名牌（暱稱本人，取代固定字串「主播」）／非主播＝固定粉色暱稱
-              文字，AI 外框標獨立並存；名字 / 名牌後統一補冒號「：」（R30）。 */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: hasReply ? 4 : 2 }}>
+              文字，AI 灰底實心標（D11）獨立並存；名字 / 名牌後統一補冒號「：」（R30）。 */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 2 }}>
             {hasName ? (
               isHost ? (
                 roleTag(theme, userName!, true)
@@ -751,34 +853,14 @@ function HostChatRow(props: {
                 </Text>
               )
             ) : null}
-            {hasName && isAI ? <View style={{ width: 5 }} /> : null}
-            {isAI ? roleTag(theme, 'AI', false) : null}
+            {hasName && isAI ? <View style={{ width: 4 }} /> : null}
+            {isAI ? aiTag(theme) : null}
             {hasName ? (
               <Text style={{ color: ON_GLASS, fontSize: 10.5 * theme.fontScale, fontWeight: '600' }}>
                 {NAME_SEPARATOR()}
               </Text>
             ) : null}
           </View>
-          {/* 引用框（主播回覆 / AI 回覆）：左側 accent 直條 + 暗底，只顯引用文字。 */}
-          {hasReply ? (
-            <View
-              style={{
-                flexDirection: 'row',
-                backgroundColor: QUOTE_FILL,
-                borderRadius: 6,
-                marginBottom: 4,
-                overflow: 'hidden',
-              }}
-            >
-              <View style={{ width: 3, backgroundColor: theme.accent }} />
-              <Text
-                numberOfLines={2}
-                style={{ color: ON_GLASS_DIM, fontSize: 10.5 * theme.fontScale, paddingHorizontal: 6, paddingVertical: 3, flexShrink: 1 }}
-              >
-                {replyText}
-              </Text>
-            </View>
-          ) : null}
           {/* 訊息本文（backend-prebuilt，NOT split）。 */}
           <Text
             numberOfLines={3}
@@ -796,7 +878,28 @@ function HostChatRow(props: {
   );
 }
 
-/** 角色標：`主播`（accent 實心 + 白字）/ `AI`（accent 外框 + accent 字）。Parity iOS `roleTag`. */
+/** 「AI」標（D11）：實心灰底 `CHAT_AI_TAG_FILL` + 白字、字重 500、單行不換行；尺寸（圓角 4 /
+ *  水平 padding 5 / 垂直 1 / 字級 9）沿用 `roleTag`，無邊框。獨立於 `roleTag`，主播名牌不受影響。 */
+function aiTag(theme: ReferenceUITheme): ReactElement {
+  return (
+    <View
+      style={{
+        borderRadius: 4,
+        paddingHorizontal: 5,
+        paddingVertical: 1,
+        backgroundColor: CHAT_AI_TAG_FILL,
+        flexShrink: 0,
+      }}
+    >
+      <Text numberOfLines={1} style={{ color: ON_GLASS, fontSize: 9 * theme.fontScale, fontWeight: '500' }}>
+        AI
+      </Text>
+    </View>
+  );
+}
+
+/** 角色標：`主播`（accent 實心 + 白字）/ 外框分支（accent 外框 + accent 字；自
+ *  rb-rn-chat-ai-tag-reply-line 起 AI 標改走 `aiTag`，外框分支已無呼叫點，保留簽名）。Parity iOS `roleTag`. */
 function roleTag(theme: ReferenceUITheme, label: string, solid: boolean): ReactElement {
   return (
     <View
@@ -891,7 +994,7 @@ function PinnedBanner(props: { theme: ReferenceUITheme; pinned: PinnedMessage })
 
 /** 「已參加」chip's bumped opacities (design re-sync `c3c98733`: 白 0.16→0.2 / 白 0.72→0.82).
  *  Locally-scoped to this row — deliberately NOT reusing the file's shared `ON_GLASS_DIM`
- *  (used elsewhere by `ChatLineRow` / `HostChatRow` at the older 0.72) so this bump can never
+ *  (historically used by `ChatLineRow` / `HostChatRow` at the older 0.72) so this bump can never
  *  leak into those other call sites. */
 const EVENT_JOINED_CHIP_FILL = 'rgba(255,255,255,0.2)';
 const EVENT_JOINED_CHIP_TEXT = 'rgba(255,255,255,0.82)';

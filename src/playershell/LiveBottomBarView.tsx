@@ -247,6 +247,14 @@ export interface LiveBottomBarProps {
    * burst's hold duration).
    */
   readonly liked?: boolean;
+  /**
+   * 留言檢舉與封鎖啟用（`ModerationModel.showsMoreButton`，rb-rn-comment-moderation，design D12
+   * `LBLiveBottomBar.showMore`）。`true` → **正常直播變體**（非 bagOnly / upcoming / chatClosed）的 TRAILING
+   * 槽以「⋯」（`testID = LBTestIDs.liveMore`，tap 轉發 {@link onMore}）**取代分享鈕的位置**，按鈕總數不變；
+   * 分享收進「更多」選單。只影響 `trailingActionKind === 'more'` 的變體——回放（chatClosed，LEADING 已有「⋯」、
+   * TRAILING 是 CC）/ upcoming / bag-only 完全不受影響。**預設 `false`**（與改動前逐位元相同）。
+   */
+  readonly showsMore?: boolean;
 }
 
 /** Which thing the flex comment area draws (`chatClosed` variant, design R32) — pure,
@@ -264,6 +272,27 @@ export function commentAreaKind(
   if (isUpcoming) return 'upcomingSpacer';
   if (chatClosed) return 'chatClosed';
   return 'comment';
+}
+
+/** TRAILING 槽（分享版位）畫什麼（rb-rn-comment-moderation）。 */
+export type TrailingActionKind = 'share' | 'cc' | 'more';
+
+/**
+ * 純函式：決定 TRAILING 槽畫什麼，優先序與留言區（{@link commentAreaKind}）一致。
+ * `chatClosed`（回放，且未被 bagOnly / isUpcoming 蓋過）→ `'cc'`（既有 R32：CC 切換取代分享）；
+ * `showsMore`（留言檢舉與封鎖啟用，**只在正常直播**）→ `'more'`（「⋯」取代分享）；否則 `'share'`（既有）。
+ * `showsMore` 預設 `false` → 與改動前完全相同。`export` 供單元測試。
+ */
+export function trailingActionKind(
+  bagOnly: boolean,
+  isUpcoming: boolean,
+  chatClosed: boolean,
+  showsMore = false,
+): TrailingActionKind {
+  const kind = commentAreaKind(bagOnly, isUpcoming, chatClosed);
+  if (kind === 'chatClosed') return 'cc';
+  if (kind === 'comment' && showsMore) return 'more';
+  return 'share';
 }
 
 /** Whether the nickname (person-edit) button shows — pure, unit-testable. Mirrors iOS/Android's
@@ -297,6 +326,7 @@ export function LiveBottomBarView(props: LiveBottomBarProps): ReactElement {
     ccOn = false,
     subtitleAvailable = true,
     liked = false,
+    showsMore = false,
     onBag,
     onComment,
     onNickname,
@@ -306,6 +336,7 @@ export function LiveBottomBarView(props: LiveBottomBarProps): ReactElement {
     onMore,
   } = props;
   const kind = commentAreaKind(bagOnly, isUpcoming, chatClosed);
+  const trailing = trailingActionKind(bagOnly, isUpcoming, chatClosed, showsMore);
 
   return (
     // rb-rn-live-chrome-gradient-removal: no decorative background here (design
@@ -383,13 +414,17 @@ export function LiveBottomBarView(props: LiveBottomBarProps): ReactElement {
               button's old slot; share itself moves into the separate `LiveMoreMenuView` sheet,
               NOT rendered here). Otherwise (`upcomingSpacer` OR `comment`) → 分享 改設計稿自繪
               三節點 ShareGlyph (rb-rn-share-icon-design-align，問題 8)。 */}
-          {kind === 'chatClosed' ? (
+          {trailing === 'cc' ? (
             <LiveCcButton
               theme={theme}
               ccOn={ccOn}
               subtitleAvailable={subtitleAvailable}
               onToggleCC={onToggleCC}
             />
+          ) : trailing === 'more' ? (
+            // 留言檢舉與封鎖啟用（design D12 `showMore`）：「⋯」取代分享鈕的位置（按鈕總數不變），
+            // 分享收進更多選單。與回放 LEADING 的「⋯」同一個 testID / glyph / `onMore` 出口。
+            <IconButton testID={LBTestIDs.liveMore} tint="#FFFFFF" glyph={MORE_GLYPH} onTap={onMore} />
           ) : (
             <IconButton testID={LBTestIDs.liveShare} tint="#FFFFFF" onTap={onShare}>
               <ShareGlyph color="#FFFFFF" size={ICON_GLYPH_SIZE} />

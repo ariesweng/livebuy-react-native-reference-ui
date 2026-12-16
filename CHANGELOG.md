@@ -13,6 +13,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.21.0] - 2026-12-16
+
+> **reference-ui，minor，無 BREAKING。** peer `livebuy-react-native-ui` `^1.17.0` → `^1.21.0`（畫面綁定 `template.moderation`，需 ui `1.21.0`）；請同時升到 core `2.18.0`。
+> **驗證範圍**：`tsc --noEmit`、`npx jest` 通過（來源 change 經獨立驗收）；新增 12 個結構快照，既有快照零變動（聊天 AI 標那一筆經使用者同意重錄）。
+> **未經模擬器與真機實測。**
+
+### ⚠️ 升級後行為差異
+
+- **留言檢舉與封鎖啟用時，直播底部列的分享鈕位置改放「⋯」**（`rb-rn-comment-moderation`）：分享收進「更多」選單。啟用條件為 `sdkConfig.moderation.enabled`
+  且 core／原生為 `4.36.0` 以上；未啟用時底部列、更多選單、聊天 feed 與既有畫面與改動前相同。
+- 聊天室「AI」標改為實心灰底白字，主播回覆的引用改成名稱上方一行灰色引用列（含回覆圖示），歡迎訊息版型同主播回覆（`rb-rn-chat-ai-tag-reply-line`）。
+
+### Added
+
+- **留言檢舉與封鎖畫面**（`rb-rn-comment-moderation`，照設計稿 D12）：長按選單、檢舉理由（補充說明 200 字上限）、條款同意、封鎖名單四個畫面與 outcome toast；
+  入口為聊天室觀眾留言長按（450ms，附 TalkBack／VoiceOver 自訂動作）與直播底部列「⋯」，「更多」選單新增「封鎖名單」格。送出檢舉中 sheet 不可被關閉。
+  被封鎖者本人看不到任何被封鎖提示。
+- 25 個 `moderation_*` 字串（zh-TW／zh-CN／en／ms-MY／id-ID，`rb-comment-moderation-i18n`）。
+
 ## [1.20.0] - 2026-11-27
 
 > **reference-ui，minor，無 BREAKING。** peer 維持 `livebuy-react-native-ui` `^1.17.0`；建議同時升到 ui `1.19.0`、core `2.16.0`。

@@ -13,6 +13,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.22.0] - 2026-12-17
+
+> **reference-ui，minor，無 BREAKING。** peer `livebuy-react-native-ui` `^1.21.0` → `^1.22.0`（條款提前與 `hostManaged` 行為由 ui `1.22.0` 提供）；請同時升到 core `2.19.0`。
+> **驗證範圍**：來源 change 經獨立驗收（`tsc --noEmit`、`npx jest`）；只重錄 `moderation-chat-action` 一個結構快照（經使用者同意），其餘快照零變動。**未經模擬器與真機實測。**
+
+### ⚠️ 升級後行為差異
+
+- 條款同意對話框會在**第一次看到聊天室留言時**出現（view-model 提前，見 `livebuy-react-native-ui 1.22.0`），不再等到第一次檢舉／封鎖；
+  host 自行處理條款者需在每次 `configure` 帶 `moderationTermsMode: 'hostManaged'`。
+- 長按留言選單最末入口文字由「封鎖名單與聯絡我們」改為「**封鎖名單**」（`moderation_action_blocklist` 五語系，與「更多」選單同值；聯絡信箱提示仍在封鎖名單畫面內）。
+  檢舉成功後該則留言會立刻從畫面消失。
+
+### Changed
+
+- 修正因提前條款轉紅的 moderation 測試前置條件、新增提前條款對話框的渲染與接線測試（`rb-rn-moderation-test-fixtures-early-terms`，只動測試、不改生產程式）。
+
 ## [1.21.0] - 2026-12-16
 
 > **reference-ui，minor，無 BREAKING。** peer `livebuy-react-native-ui` `^1.17.0` → `^1.21.0`（畫面綁定 `template.moderation`，需 ui `1.21.0`）；請同時升到 core `2.18.0`。

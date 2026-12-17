@@ -156,3 +156,15 @@ export function pushRow(
 export function poll(h: ModerationHarness, params: Record<string, unknown>): void {
   h.bus.emit({ eventName: 'POLL_RECEIVED', params });
 }
+
+/**
+ * 明確按「暫不同意」清掉提前條款（`termsConsent(enterChat)`，comment-moderation-adjustments-rn-template），回到 `idle`。
+ * 用於「測試主題是檢舉／封鎖前的保險攔截條款」的情境：本 session 已拒絕 → 不再提前提示，首次檢舉／封鎖仍會被攔。
+ * 與條款無關的測試改傳 `moderationHarness({ accepted: true })`，不要用這個。
+ */
+export function declineEarlyTerms(h: ModerationHarness): void {
+  if (h.template.moderation.state.type !== 'termsConsent') {
+    throw new Error(`expected early termsConsent, got ${h.template.moderation.state.type}`);
+  }
+  h.template.moderation.declineTerms();
+}

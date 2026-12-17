@@ -5,7 +5,7 @@
 //   （`LBPBottomSheet heightPct={34}`）。parity iOS `ChatActionSheetView.swift` / Android `ChatActionSheetView.kt`。
 //
 // 純呈現：theme 首位 → 綁定值（被長按留言的暱稱 / 內文）→ 尾端動作（皆選用、預設 no-op）。內容：
-// 提示列 + 被長按留言預覽 + 三個動作列（檢舉 / 封鎖 {name} / 封鎖名單與聯絡我們）+ 取消。
+// 提示列 + 被長按留言預覽 + 三個動作列（檢舉 / 封鎖 {name} / 封鎖名單）+ 取消。
 // 文案全走字串表；不讀回 model（單向資料流）。
 
 import type { ReactElement } from 'react';

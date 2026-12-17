@@ -13,6 +13,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.23.0] - 2026-12-17
+
+> **reference-ui，minor，無 BREAKING，但有 ⚠️ 升級後行為差異。** peer `livebuy-react-native-ui` `^1.22.0` → `^1.23.0`（容器帶入 `initialPlayerState` 需要 ui `1.23.0`）；
+> core `livebuy-react-native` 本輪沒有新版，維持 `2.19.0`。**驗證範圍**：來源 change 經獨立驗收（`tsc --noEmit`、`npx jest`）；
+> 「template 晚掛上」情境只由 jest 以 mock native player 覆蓋。**未經模擬器與真機實測。**
+
+### ⚠️ 升級後行為差異
+
+- 條款同意對話框改為**進入主播放（第一次 `playing`）時**出現，見 `livebuy-react-native-ui 1.23.0`。
+- **`sdkConfig`／`hostOptions` 變動使 template 重建時，拒絕紀錄會歸零**：若此時播放器正在 `playing`，條款會再彈一次。
+  **host 傳給 `LivebuyPlayer` 的 `hostOptions` 請保持穩定引用（不要每次 render 都新建物件），否則條款可能反覆重彈。**
+
+### Changed
+
+- 容器保存最近一次播放狀態，並在 template 掛上（含 `sdkConfig`／`hostOptions` 變動使 attachment 重建）時以 `initialPlayerState` 帶入，修正「template 晚於播放器開始播放才掛上而錯過第一次 `playing`」
+  （`rb-rn-moderation-entry-trigger-replay-state`）。同批修正因觸發點改變而變紅的 moderation 測試、補強提前條款測試（只動測試的部分不改生產程式）。
+
 ## [1.22.0] - 2026-12-17
 
 > **reference-ui，minor，無 BREAKING。** peer `livebuy-react-native-ui` `^1.21.0` → `^1.22.0`（條款提前與 `hostManaged` 行為由 ui `1.22.0` 提供）；請同時升到 core `2.19.0`。

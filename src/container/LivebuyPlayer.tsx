@@ -59,7 +59,7 @@ import { beginLivebuyPlayerSession } from './livebuyPlayerSession';
 import type { ForegroundResumeController } from './foregroundResumeController';
 import { attachPlayerTemplate, LivebuyUI } from 'livebuy-react-native-ui';
 import type { PlayerTemplateAttachment } from 'livebuy-react-native-ui';
-import type { SDKConfig, LBProduct } from 'livebuy-react-native';
+import type { SDKConfig, LBProduct, LBPlayerState } from 'livebuy-react-native';
 import { resolveRecommendationProduct } from '../productsheets/recommendationBreadcrumb';
 
 import { useSdkConfig } from './sdkConfigResolution';
@@ -145,6 +145,7 @@ function useTemplateAttachment(
   hostOptions: LivebuyPlayerConfig['hostOptions'],
   playerRef: RefObject<LivebuyPlayerCoreRef | null>,
   muteIconSeed: MuteIconSeed,
+  lastPlayerStateRef: RefObject<LBPlayerState | null>,
 ): PlayerTemplateAttachment | null {
   const [attachment, setAttachment] = useState<PlayerTemplateAttachment | null>(null);
   useEffect(() => {
@@ -189,6 +190,11 @@ function useTemplateAttachment(
       // "sound on" over a silent player). `muteIconSeed` owns the freshness rules; see
       // `muteIconSeed.ts`.
       queryIsMuted: muteIconSeed.queryIsMuted,
+      // rb-rn-moderation-entry-trigger-replay-state — the template attaches only after `sdkConfig`
+      // resolves (and again on every re-attach), by which time the player may already be `playing`;
+      // that first notification would never reach it, so the entry-terms trigger (進入主播放) would
+      // be missed. Hand over the latest state seen by `onStateChange`; omitted until one arrived.
+      ...(lastPlayerStateRef.current != null ? { initialPlayerState: lastPlayerStateRef.current } : {}),
     });
     // Bound BEFORE the attachment is published to render: a remembered value is applied here, so
     // the first overlay frame already shows it.
@@ -199,7 +205,7 @@ function useTemplateAttachment(
       att.detach();
       setAttachment(null);
     };
-  }, [sdkConfig, hostOptions, playerRef, muteIconSeed]);
+  }, [sdkConfig, hostOptions, playerRef, muteIconSeed, lastPlayerStateRef]);
   return attachment;
 }
 
@@ -433,7 +439,16 @@ export function LivebuyPlayer(props: LivebuyPlayerProps): ReactElement {
     });
   }
   const muteIconSeed = muteIconSeedRef.current;
-  const attachment = useTemplateAttachment(sdkConfig, config.hostOptions, playerRef, muteIconSeed);
+  // rb-rn-moderation-entry-trigger-replay-state — latest playback state from `onStateChange`, handed
+  // to every (re-)created attachment as `initialPlayerState` (see `useTemplateAttachment`).
+  const lastPlayerStateRef = useRef<LBPlayerState | null>(null);
+  const attachment = useTemplateAttachment(
+    sdkConfig,
+    config.hostOptions,
+    playerRef,
+    muteIconSeed,
+    lastPlayerStateRef,
+  );
   // rb-rn-channel-feed-backfill — backfill the latest channel snapshot and subtitle availability
   // into a newly created / replaced attachment (see `lastChannelInfoRef`). `onChannelChange` keeps
   // feeding on every callback as well.
@@ -817,6 +832,8 @@ export function LivebuyPlayer(props: LivebuyPlayerProps): ReactElement {
         onError={(error): void => errorFeed.onError(error.type)}
         onStateChange={(state): void => {
           errorFeed.onStateChange(state);
+          // rb-rn-moderation-entry-trigger-replay-state — remembered for (re-)created attachments.
+          lastPlayerStateRef.current = state;
           // rb-rn-vod-ended-no-next-close — inputs are read only when a new `ended` episode opens.
           vodEndedGate.handleStateChange(state, () =>
             vodEndedInputsOf(vodEndedChannelRef.current, readVodEndBehavior(LivebuySDK)),

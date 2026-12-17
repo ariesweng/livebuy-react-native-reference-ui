@@ -135,11 +135,18 @@ export function moderationHarness(
   return { bus, attachment, template: attachment.template, svc, store };
 }
 
-/** 讓 template 進入「直播中、已開始播放」並帶 videoId / shopId。 */
-export function goLive(h: ModerationHarness, videoId = 'v1', shopId = 'shop1'): void {
+/**
+ * 讓 template 進入「直播中、已開始播放」並帶 videoId / shopId。
+ *
+ * 提前條款的觸發是「播放狀態通知為 `playing`」（comment-moderation-entry-trigger-rn-template）：**條款紀錄未同意**
+ * （`moderationHarness()` 預設）時，這個函式本身就會讓 `termsConsent(enterChat)` 彈出——與條款無關的測試改傳
+ * `moderationHarness({ accepted: true })`，主題是保險攔截者接著呼叫 `declineEarlyTerms`。要驗「進入主播放才彈」的測試
+ * 傳 `playing = false`（只載入頻道、不送 `playing`），再自行 `h.template.handlePlayerStateChange(...)`。
+ */
+export function goLive(h: ModerationHarness, videoId = 'v1', shopId = 'shop1', playing = true): void {
   h.bus.emit({ eventName: 'VIDEO_OPEN', params: { video_id: videoId } });
   h.template.handleChannelShopId(shopId);
-  h.template.handlePlayerStateChange('playing');
+  if (playing) h.template.handlePlayerStateChange('playing');
   h.template.handleHeaderChrome({ isLive: true });
 }
 

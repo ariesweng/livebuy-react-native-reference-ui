@@ -28,7 +28,8 @@ export interface LivebuyLiveEntryConfig {
   /**
    * The merchant SDKConfig used to resolve the theme. Omitted → the container fetches it
    * via `LivebuySDK.getSdkConfig()` (the host has already `configure()`d). Provide it to
-   * skip the async fetch (e.g. tests).
+   * skip the async fetch (e.g. tests). When provided it is ALSO the only source of the backend
+   * `floating_setting` (no bridge re-read, so a later backend change is not picked up).
    */
   sdkConfig?: SDKConfig | null;
   /** Host UI options forwarded into the theme resolver. Default: `LivebuyUI.hostOptions`. */
@@ -75,24 +76,33 @@ export interface LivebuyLiveEntryConfig {
    * `live_end === 1` handling. Needed because RN core `registerListener` is a SINGLE slot (a later
    * registration replaces the prior handler), so a host subscribing to core events directly and a
    * container subscribing on its own would kick each other. Default: `undefined` → the
-   * 30s poll + `liveStatus === 1` gate still absorbs an ended live within one interval.
+   * 30s poll still replaces an ended live within one interval. The signal only hides a real live
+   * (`type === 2 && liveStatus === 1`), never a replay / upcoming card.
    */
   liveEndedSignal?: (onLiveEnded: () => void) => (() => void) | void;
 
-  // -- floating_setting (raw wire values injected by the host) -----------------
+  // -- floating_setting (OPTIONAL host overrides of the backend setting) -------
   //
   // The backend ships the merchant's floating-entry settings in the `POST /sdk/config` response
-  // under `data.extensions.floating_setting`. `extensions` is an OPAQUE raw bag (`sdk-config`
-  // capability): the SDK does not interpret it, so the HOST reads the values out and injects them
-  // here. The container NEVER reads `sdkConfig.extensions` itself.
+  // under `data.extensions.floating_setting` (rb-rn-live-entry-auto-apply-floating-setting). The
+  // CONTAINER reads it itself (`LivebuySDK.getSdkConfig()`), so a host injects NOTHING for the
+  // merchant's setting to apply. The three fields below are OVERRIDES: a value the host provides
+  // here (anything other than `undefined` / `null`) outranks the backend, which outranks the SDK's
+  // built-in fallback (`right_bottom` / `immediate` / 3 s — NOT the backend's own `left_bottom`
+  // fill-in). Omitting a field means "follow the backend", so a bare `<LivebuyLiveEntry>` lands where
+  // the merchant configured it (for a merchant who configured nothing the backend fills in
+  // `left_bottom`, so a host that wants the old right corner passes `position: 'right_bottom'`).
   //
-  // Out of scope for this container: `enable` (whether to mount it at all — a host decision) and
-  // the app-scope `live` / `video` / `video_source` / `video_id` fields (video-selection logic).
+  // `floating_setting.enable` has NO host override: an explicit `0` / `'0'` / `false` makes the
+  // mounted container stop polling and render nothing. `live` and `video` are read ONLY to skip
+  // the request when BOTH are explicit `0` / `'0'` / `false` (the backend would answer empty); they do not
+  // pick which video shows, and `video_source` / `video_id` are not read.
 
   /**
-   * Raw `floating_setting.position`. Accepted values `'left_bottom'` / `'right_bottom'`; ANYTHING
-   * else (omitted, `''`, `' left_bottom '`, `'LEFT_BOTTOM'`, an unknown string) falls back to
-   * `'right_bottom'` — the corner RN used before this setting existed. Normalization happens in the
+   * Raw `floating_setting.position` override. Omitted → the backend value, then the fallback. Accepted
+   * values `'left_bottom'` / `'right_bottom'`; ANYTHING else (a provided `''`, `' left_bottom '`, `'LEFT_BOTTOM'`, an unknown string) falls back to
+   * `'right_bottom'` — the corner RN used before this setting existed (a provided white-list-external
+   * string does NOT fall back to the backend: "provided" is provided). Normalization happens in the
    * one pure `normalizeFloatingPosition` (`liveEntryLogic.ts`) with STRICT equality: no trimming,
    * no case folding, so all four platforms land in the same place on a malformed backend value.
    *
@@ -101,8 +111,8 @@ export interface LivebuyLiveEntryConfig {
    */
   position?: string;
   /**
-   * Raw `floating_setting.timing`. Accepted values `'immediate'` / `'delay'`; anything else falls
-   * back to `'immediate'` (same strict-equality contract as {@link position}). `'delay'` waits
+   * Raw `floating_setting.timing` override (omitted → backend, then fallback). Accepted values
+   * `'immediate'` / `'delay'`; anything else falls back to `'immediate'` (same strict-equality contract as {@link position}). `'delay'` waits
    * {@link delaySeconds} after the entry FIRST becomes showable (a live is detected and the user
    * has not closed it — not container mount, which would silently degrade to `'immediate'` for a
    * live that starts long after the host screen opened) and then plays an entrance animation.
@@ -112,8 +122,9 @@ export interface LivebuyLiveEntryConfig {
   timing?: string;
   /**
    * Wait in SECONDS for `timing === 'delay'`, carrying the backend's Int-seconds
-   * `floating_setting.delay`. Default `3` (constant `LIVE_ENTRY_DEFAULT_DELAY_SECONDS`). Negative
-   * and non-finite values collapse to `0`; the value is completely inert when the timing resolves
+   * `floating_setting.delay`. Omitted → the backend value, then the built-in fallback `3` (constant
+   * `LIVE_ENTRY_DEFAULT_DELAY_SECONDS`; NOT a config default — an explicit `3` still outranks the
+   * backend). Fractions are kept (iOS parity). Negative and non-finite values collapse to `0`; the value is completely inert when the timing resolves
    * to `'immediate'`.
    *
    * Named with the `Seconds` suffix on purpose: a bare `delay` reads as MILLISECONDS to a JS

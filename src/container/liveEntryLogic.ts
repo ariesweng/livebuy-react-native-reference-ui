@@ -12,6 +12,8 @@
 
 import type { LBVideoItem } from 'livebuy-react-native';
 
+import { lbLiveEntryIsLiveNow } from './liveEntryFloatingGate';
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Pure predicates (parity iOS lbLiveEntry* / Android lbLiveEntry*)
 // ─────────────────────────────────────────────────────────────────────────────
@@ -20,6 +22,10 @@ import type { LBVideoItem } from 'livebuy-react-native';
  * Gate: a `fetchLatestLive` result counts as「現正直播」ONLY when `liveStatus === 1`.
  * Absorbs `null`, `liveStatus === 3` (external-platform live, e.g. Facebook), and a
  * `ty:"live"` VOD fallback (`liveStatus !== 1`) → all return `null`. Pure.
+ *
+ * NOT the floating entry's gate any more (rb-rn-live-entry-show-non-live-video: that is
+ * `lbLiveEntryFloatingGate`, which shows any video with a playable URL). This one stays live-only for the
+ * in-player live-now pill (`LivebuyPlayer`) and the collapsed-preview feed.
  */
 export function liveEntryGate(video: LBVideoItem | null): LBVideoItem | null {
   return video != null && video.liveStatus === 1 ? video : null;
@@ -99,7 +105,9 @@ export function applyLiveEntry(
   lastDismissedId: string | null = null,
 ): LiveEntryState {
   let next = gated;
-  if (next != null && state.endedLiveIds.has(next.id)) next = null; // ended → never resurface
+  // ended → never resurface a STALE LIVE. Only a video that still comes back AS A LIVE is blocked; the
+  // same id later arriving as a replay (non-live) must show (rb-rn-live-entry-show-non-live-video).
+  if (next != null && state.endedLiveIds.has(next.id) && lbLiveEntryIsLiveNow(next)) next = null;
   const newId = next?.id ?? null;
   if (liveEntryShouldResetDismiss(state.lastLiveId, newId)) {
     return {
@@ -113,16 +121,27 @@ export function applyLiveEntry(
 }
 
 /**
- * The shown live has ENDED (host signalled via `liveEndedSignal`). If the currently-shown
- * entry is a live (`liveStatus === 1`), hide it IMMEDIATELY (don't wait for the next poll)
- * and remember its id so a stale fetch cannot resurface it. No-op when not currently
- * showing a live. Parity iOS `handleLiveEnded` / Android `handleLiveEnded`.
+ * The shown live has ENDED (host signalled via `liveEndedSignal`, a global signal carrying no id). If the
+ * currently-shown entry is a LIVE (`type === 2 && liveStatus === 1`, `lbLiveEntryIsLiveNow`), hide it
+ * IMMEDIATELY (don't wait for the next poll) and remember its id so a stale fetch cannot resurface it.
+ * No-op when nothing is shown or the shown video is a replay / upcoming / other non-live video
+ * (including a `type 1` replay that carries `liveStatus === 1`). Parity iOS `handleLiveEnded` / Android `handleLiveEnded`.
  */
 export function liveEntryHandleEnded(state: LiveEntryState): LiveEntryState {
-  if (state.live == null || state.live.liveStatus !== 1) return state;
+  if (state.live == null || !lbLiveEntryIsLiveNow(state.live)) return state;
   const endedLiveIds = new Set(state.endedLiveIds);
   endedLiveIds.add(state.live.id);
   return { ...state, live: null, lastLiveId: null, endedLiveIds };
+}
+
+/**
+ * Hide the shown live because the backend `floating_setting.enable` turned off (rb-rn-live-entry-auto-apply-
+ * floating-setting; parity iOS `live = nil` in `reloadBackendSetting`). Touches ONLY `live` — `dismissed`
+ * / `lastLiveId` / `endedLiveIds` are left alone — and returns the SAME object when nothing is shown, so
+ * the repeated no-op calls (every read while disabled) cause no re-render.
+ */
+export function liveEntryClearLive(state: LiveEntryState): LiveEntryState {
+  return state.live == null ? state : { ...state, live: null };
 }
 
 /** Record the user closing the entry for the current live. */
@@ -148,8 +167,10 @@ export const LIVE_ENTRY_DEFAULT_DRAGGABLE = true;
 export const LIVE_ENTRY_DEFAULT_INSET: { x: number; y: number } = { x: 12, y: 24 };
 
 /**
- * Default wait in SECONDS for `timing === 'delay'`. Carries the backend's Int-seconds
- * `extensions.floating_setting.delay` field, whose own default is `3`.
+ * The SDK's built-in FALLBACK wait in SECONDS for `timing === 'delay'`, used only when neither the host
+ * (`config.delaySeconds`) nor the backend (`floating_setting.delay`) supplied a usable value. It is NOT a
+ * config default: `LivebuyLiveEntryConfig.delaySeconds` stays `undefined` when omitted, so a host that
+ * explicitly passes `3` still outranks the backend (rb-rn-live-entry-auto-apply-floating-setting).
  */
 export const LIVE_ENTRY_DEFAULT_DELAY_SECONDS = 3;
 
@@ -204,10 +225,12 @@ export function liveEntryCloseGraceRemainingMs(
 // floating_setting — initial resting corner + appearance timing
 // (rb-rn-floating-entry-position-timing; parity iOS 54e66ddf / Android df17280f)
 //
-// The three settings ride RAW wire values the HOST reads out of
-// `sdkConfig.extensions.floating_setting` and injects into `LivebuyLiveEntryConfig`.
-// `extensions` is an OPAQUE raw bag (`sdk-config` capability) — the container never reads
-// it and never interprets backend semantics.
+// The three settings are RAW wire values. Since rb-rn-live-entry-auto-apply-floating-setting the
+// `LivebuyLiveEntry` CONTAINER reads `sdkConfig.extensions.floating_setting` itself
+// (`floatingEntrySetting.ts`, host value > backend value > fallback); a host only passes
+// `LivebuyLiveEntryConfig.position` / `timing` / `delaySeconds` to OVERRIDE it. `extensions` stays an
+// OPAQUE raw bag for core (`sdk-config` capability) — only reference-ui interprets it. (The sibling
+// `CollapsibleLivebuyPlayer` minimized preview still takes host-injected raw values — a separate change.)
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**

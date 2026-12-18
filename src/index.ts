@@ -367,7 +367,8 @@ export type { WidgetContainerMode } from './container/widgetData';
 // introduce-dropin-live-entry-container-rn — the turnkey drop-in「現正直播」floating
 // ENTRY container (integration / assembly layer, parallel to LivebuyWidget / LivebuyPlayer;
 // RN parity of iOS / Android). `LivebuyLiveEntry` auto-detects the shop's current
-// `liveStatus === 1` live (polling core `LivebuySDK.fetchLatestLive`) and floats a single
+// video the backend selected for the floating entry (polling core `LivebuySDK.fetchLatestLive`; a real live
+// when there is one, else the latest / a specific video with a playable URL) and floats a single
 // entry card, reusing the existing `FloatingWidget` surface + the pure `clampFloatingOffset`
 // drag clamp. The state machine is the pure `liveEntryLogic`. PURE assembly — zero new
 // pixel surfaces, zero view-models, one-way dep intact. live-end immediate-hide rides a

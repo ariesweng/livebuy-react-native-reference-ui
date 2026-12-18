@@ -134,3 +134,40 @@ export function useSdkConfig(explicit: SDKConfig | null | undefined): SDKConfig 
   }, [explicit]);
   return resolved;
 }
+
+/**
+ * Upper bound (ms) a `LivebuyLiveEntry` FIRST poll round waits for the SDKConfig to become readable
+ * before proceeding with its defaults (rb-rn-live-entry-auto-apply-floating-setting; parity iOS
+ * `lbLiveEntryFirstRoundConfigWaitCapMs` / Android `LB_LIVE_ENTRY_FIRST_ROUND_CONFIG_WAIT_CAP_MS`).
+ * Same order of magnitude as the native `configure` no-cache block (≤ 5 s) and much shorter than the
+ * theme wait (≈ 31.5 s), so a host whose config never arrives is not kept from showing the entry.
+ */
+export const LIVE_ENTRY_FIRST_ROUND_CONFIG_WAIT_CAP_MS = 5000;
+
+/** Side effects of {@link lbAwaitSdkConfigCapped}, injected so the wait is testable without real time. */
+export interface CappedConfigWaitDeps {
+  readonly capMs: number;
+  /** Probe: is the SDKConfig readable now? (Production: a `getSdkConfig()` read; also publishes what it read.) */
+  readonly isReady: () => Promise<boolean>;
+  readonly sleep: (ms: number) => Promise<void>;
+  readonly isCancelled?: () => boolean;
+}
+
+/**
+ * Waits on the shared retry schedule ({@link lbSdkConfigRetryDelayMs}: 100 / 200 / 400 / 800, then
+ * 1000 ms) for the config to become readable, but gives up once the sleeps taken so far reach
+ * `capMs` (so the real wait is at most `capMs` plus one schedule step — 5500 ms for the 5000 cap).
+ * Returns whether the config was readable at the end. Probes first, so an already-ready config
+ * returns with NO sleep. Pure given its deps (parity iOS / Android `lbAwaitSdkConfigCapped`).
+ */
+export async function lbAwaitSdkConfigCapped(deps: CappedConfigWaitDeps): Promise<boolean> {
+  let waited = 0;
+  for (let attempt = 0; ; attempt += 1) {
+    const ready = await deps.isReady();
+    if (ready || waited >= deps.capMs || deps.isCancelled?.() === true) return ready;
+    const delay = lbSdkConfigRetryDelayMs(attempt);
+    if (delay == null) return false;
+    await deps.sleep(delay);
+    waited += delay;
+  }
+}

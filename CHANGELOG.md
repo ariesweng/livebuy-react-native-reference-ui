@@ -13,6 +13,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.24.0] - 2026-12-19
+
+> **reference-ui，minor，無型別 BREAKING，但有 ⚠️ 升級後行為差異。** peer `livebuy-react-native-ui` `^1.23.0` → `^1.24.0`；core 隨 `livebuy-react-native` `2.20.0`。
+> **驗證範圍**：來源 change 經獨立驗收（`tsc --noEmit`、`npx jest`）。**RN 沒有模擬器或真機的橋接整合驗證**；iOS 原生版本曾在模擬器以本機假後端驗證放寬判斷與回前景刷新，不等於 RN 驗證。真機 e2e 尚未執行。
+
+### ⚠️ 升級後行為差異
+
+- **直播懸浮入口（`LivebuyLiveEntry`）自動套用後台 `floating_setting`**（`rb-rn-live-entry-auto-apply-floating-setting`）：`enable`／`position`／`timing`／`delay` 由容器自己讀
+  （來源 `/sdk/config` 的 `extensions.floating_setting`），host 不必再自己讀出來注入。優先序：**host 明確填的值 > 後台設定 > 內建預設**。
+  **預設落點可能改變：後端在商家沒設定時補入 `left_bottom`，沒有明確填 `position` 的既有 host 升級後入口可能由右下變左下；要維持右下請明確填 `position: 'right_bottom'`。**
+  - `enable` 只有明確為 `0`／`'0'`／`false` 才算關閉；關閉時容器仍掛載，但**不輪詢、不渲染**。
+  - 冷啟動第一輪若設定尚未就緒，會先等設定就緒（上限約 5 秒量級）；設定已就緒時零額外等待。
+  - 後台小數秒延遲**保留小數**。host 若傳入 `config.sdkConfig`，設定凍結在該物件，不會因後續刷新而變動。
+  - 設定換新後，浮窗最多再等一輪（約 30 秒）才套用；縮小浮動預覽的 `position` 仍由 host 注入。
+- **沒有直播時浮窗可顯示影片**（`rb-rn-live-entry-show-non-live-video`）：後端選出的最新／指定影片（回放、預告、已結束的直播），**有可播放網址就顯示**（JS 層防禦 `null` 網址）；
+  **LIVE 標籤只給 `type == 2` 且 `liveStatus == 1`**。外部平台直播（`liveStatus == 3`）以無 LIVE 標籤出現；直播結束訊號只收直播浮窗、不收回放；
+  後台 `live` 與 `video` 皆關閉時不發請求；點擊帶原物件；關閉記憶以影片為單位。不想出現回放，請商家在後台關 `video`。
+
 ## [1.23.0] - 2026-12-17
 
 > **reference-ui，minor，無 BREAKING，但有 ⚠️ 升級後行為差異。** peer `livebuy-react-native-ui` `^1.22.0` → `^1.23.0`（容器帶入 `initialPlayerState` 需要 ui `1.23.0`）；

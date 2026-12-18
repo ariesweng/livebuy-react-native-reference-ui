@@ -19,8 +19,10 @@
 //
 // Difference vs `LivebuyWidget` (avoid confusion): `LivebuyWidget` = a shop's live LIST
 // (carousel / grid); `LivebuyLiveEntry` = a SINGLE auto-detected「現正直播」entry card —
-// the host names no video; the container polls `fetchLatestLive` for the current
-// `liveStatus === 1` session.
+// the host names no video; the container polls `fetchLatestLive` and shows whatever the BACKEND selected
+// per the merchant's `floating_setting` (rb-rn-live-entry-show-non-live-video): the running live, or — when
+// there is none and `video` is on — the latest / a specific VIDEO (replay etc.), provided it has a playable
+// URL (`lbLiveEntryFloatingGate`). The LIVE tag appears only for a real live (`type 2 && liveStatus 1`).
 //
 // Platform divergence (vs iOS / Android): live-end immediate-hide rides a host-provided
 // `config.liveEndedSignal` subscribe-function rather than an ambient bus — RN core
@@ -28,18 +30,24 @@
 // host that subscribes to core events directly and any reference-ui subscription would kick each
 // other; this container therefore does NOT subscribe and the host invokes the injected
 // `onLiveEnded` from its own `POLL_RECEIVED` + `live_end === 1` handling. Absent the signal, the
-// 30s poll + `liveStatus === 1` gate still absorbs an ended live within one interval.
+// 30s poll still replaces an ended live within one interval. The signal is global (no id) and only hides a
+// real live (`lbLiveEntryIsLiveNow`) — a replay card shown after the live is never hidden by it.
 // (rn-fold-host-listener-into-single-slot made the OTHER containers share one core slot via an
 // internal multiplexer; that only covers reference-ui's own subscribers, so a host's DIRECT
 // `registerListener` still contends — the injected-signal design here stays as is.)
 //
-// floating_setting (rb-rn-floating-entry-position-timing): the resting corner and the appearance
-// timing are driven by three host-injected RAW wire values — `config.position` (`left_bottom` /
-// `right_bottom`), `config.timing` (`immediate` / `delay`) and `config.delaySeconds`. The host
-// reads them out of `sdkConfig.extensions.floating_setting`; this container NEVER touches
-// `extensions` and never interprets backend semantics (`extensions` is an opaque raw bag). Both
-// settings apply in BOTH `draggable` modes: the two render branches share ONE absolute resting
-// style, so switching corners costs no node and no layout container. Anything outside the
+// floating_setting (rb-rn-floating-entry-position-timing, rb-rn-live-entry-auto-apply-floating-setting):
+// the resting corner, the appearance timing and the on/off switch come from the merchant's backend
+// `sdkConfig.extensions.floating_setting` — the CONTAINER reads it itself (`liveEntryPoller.ts` re-reads
+// the SDKConfig through `LivebuySDK.getSdkConfig()`), the host injects nothing. Priority per field:
+// host-provided `config.position` / `config.timing` / `config.delaySeconds` (RAW wire values; `undefined`
+// = not provided) > backend value > built-in fallback (right corner, `immediate`, 3 s); merged by the one
+// pure `resolveFloatingEntrySetting` (`floatingEntrySetting.ts`). `enable` is an explicit 0 / '0' / false
+// only (as is `live` AND `video` both explicit 0 / '0' / false — `lbFloatingSettingEntryActive`, just to
+// skip a request the backend would answer empty): then the container stays mounted but neither polls
+// (`fetchLatestLive` is not called) nor renders.
+// Both position and timing apply in BOTH `draggable` modes: the two render branches share ONE absolute
+// resting style, so switching corners costs no node and no layout container. Anything outside the
 // whitelists falls back to the pre-setting behaviour (right corner, no wait) through the two pure
 // entry points `normalizeFloatingPosition` / `normalizeFloatingTiming`.
 //
@@ -84,6 +92,13 @@ import { FloatingWidget } from '../widget/WidgetOverlayView';
 import { externalLiveAwareTap } from '../widget/ExternalLive';
 
 import { clampFloatingOffset } from './collapsibleLogic';
+import {
+  lbLiveEntryInitialAppearedFor,
+  resolveFloatingEntrySetting,
+  type LiveEntryExtensions,
+} from './floatingEntrySetting';
+import { lbLiveEntryDisplayItem } from './liveEntryFloatingGate';
+import { createLiveEntryPoller } from './liveEntryPoller';
 import { LivebuyPlayer } from './LivebuyPlayer';
 import type { LivebuyPlayerConfig } from './LivebuyPlayerConfig';
 import { lbWidgetEffectiveTap } from './widgetData';
@@ -94,17 +109,13 @@ import {
   applyLiveEntry,
   initialLiveEntryState,
   lbLiveEntryAppearDelayMs,
-  lbLiveEntryInitialAppeared,
   lbLiveEntryRestingInset,
   lbLiveEntryTransformOrigin,
+  liveEntryClearLive,
   liveEntryCloseGraceRemainingMs,
   liveEntryDismiss,
-  liveEntryGate,
   liveEntryHandleEnded,
   msSinceLastPlayerClose,
-  normalizeFloatingPosition,
-  normalizeFloatingTiming,
-  LIVE_ENTRY_DEFAULT_DELAY_SECONDS,
   LIVE_ENTRY_DEFAULT_DRAGGABLE,
   LIVE_ENTRY_DEFAULT_INSET,
   LIVE_ENTRY_DEFAULT_POLL_INTERVAL,
@@ -154,47 +165,62 @@ function useResolvedTheme(
 }
 
 /**
- * Owns the「現正直播」entry lifecycle: poll `LivebuySDK.fetchLatestLive(shopId)` → gate
- * `liveStatus === 1` (`liveEntryGate`) → reduce via the pure `applyLiveEntry`; subscribe the
- * host live-end signal → `liveEntryHandleEnded`; expose `dismiss`. All side effects (poll
- * loop, signal subscription) are cancelled on unmount. Thin React wrapper over the pure
- * `liveEntryLogic` state machine (parity iOS / Android controller + the sample
- * `useFloatingLive`).
+ * Owns the「現正直播」entry lifecycle: poll `LivebuySDK.fetchLatestLive(shopId)` → gate on a
+ * playable URL (`lbLiveEntryFloatingGate`) → reduce via the pure `applyLiveEntry`; subscribe the
+ * host live-end signal → `liveEntryHandleEnded`; expose `dismiss` and the backend `extensions`
+ * the poller last read. The loop itself is the injected-deps `createLiveEntryPoller`
+ * (`liveEntryPoller.ts`): backend `enable` gating, the two SDKConfig re-reads and the capped first-round
+ * config wait live there. All side effects (poll loop, signal subscription) are cancelled on unmount.
+ * Thin React wrapper over the pure `liveEntryLogic` state machine (parity iOS / Android controller +
+ * the sample `useFloatingLive`).
+ *
+ * An explicit `config.sdkConfig` is the SDKConfig source when given (no bridge read — same "explicit
+ * wins" rule as `useSdkConfig`); otherwise `LivebuySDK.getSdkConfig()`.
  */
 function useLiveEntry(
   shopId: string,
   pollIntervalSeconds: number,
   liveEndedSignal: LivebuyLiveEntryConfig['liveEndedSignal'],
-): { state: LiveEntryState; dismiss: (liveId: string) => void } {
+  explicitSdkConfig: SDKConfig | null | undefined,
+): { state: LiveEntryState; dismiss: (liveId: string) => void; extensions: LiveEntryExtensions } {
   const [state, setState] = useState<LiveEntryState>(initialLiveEntryState);
+  const [extensions, setExtensions] = useState<LiveEntryExtensions>(
+    () => explicitSdkConfig?.extensions ?? null,
+  );
+  const explicitRef = useRef(explicitSdkConfig);
+  explicitRef.current = explicitSdkConfig;
+  const extensionsRef = useRef(extensions);
+  extensionsRef.current = extensions;
 
   // Poll loop. `try/catch` (not a swallowed catch→null) distinguishes "no live" (gated →
   // null clears the entry) from "request failed / not yet configured" (throw → keep state,
-  // 3s fast retry). Success → steady `pollIntervalSeconds` cadence.
+  // 3s fast retry). Success → steady `pollIntervalSeconds` cadence. The effect's deps are the shop
+  // and the interval ONLY — never anything derived from the backend setting, so a late config does
+  // not restart the loop.
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const wait = (ms: number) =>
-      new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, ms);
-      });
-    void (async () => {
-      while (!cancelled) {
-        try {
-          const video = await LivebuySDK.fetchLatestLive(shopId);
-          if (cancelled) return;
-          // rb-rn-live-entry-dismiss-survives-remount: `lastDismissedId` makes a reset (new-live-id
-          // apply) start `dismissed` at `true` when this is the SAME live the user explicitly closed
-          // in a prior mount of this same container — the impure `getLastDismissedLiveId()` read
-          // happens HERE (the call site), keeping `applyLiveEntry` itself a pure function of its
-          // explicit inputs (same convention as the close-grace `getLastPlayerClosedAtMs()` read below).
-          setState((s) => applyLiveEntry(s, liveEntryGate(video), getLastDismissedLiveId()));
-          await wait(pollIntervalSeconds * 1000);
-        } catch {
-          await wait(3000); // NOT_CONFIGURED / network → keep state, retry soon
-        }
-      }
-    })();
+    const poller = createLiveEntryPoller({
+      pollIntervalSeconds,
+      initialExtensions: extensionsRef.current,
+      readSdkConfig: () =>
+        explicitRef.current != null ? Promise.resolve(explicitRef.current) : LivebuySDK.getSdkConfig(),
+      fetchLatestLive: () => LivebuySDK.fetchLatestLive(shopId),
+      sleep: (ms) =>
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, ms);
+        }),
+      isCancelled: () => cancelled,
+      publishExtensions: setExtensions,
+      clearLive: () => setState(liveEntryClearLive),
+      // rb-rn-live-entry-dismiss-survives-remount: `lastDismissedId` makes a reset (new-live-id
+      // apply) start `dismissed` at `true` when this is the SAME live the user explicitly closed
+      // in a prior mount of this same container — the impure `getLastDismissedLiveId()` read
+      // happens HERE (the call site), keeping `applyLiveEntry` itself a pure function of its
+      // explicit inputs (same convention as the close-grace `getLastPlayerClosedAtMs()` read below).
+      apply: (gated) => setState((s) => applyLiveEntry(s, gated, getLastDismissedLiveId())),
+    });
+    void poller.run();
     return () => {
       cancelled = true;
       if (timer != null) clearTimeout(timer);
@@ -219,7 +245,7 @@ function useLiveEntry(
     markLiveEntryDismissed(liveId);
     setState((s) => liveEntryDismiss(s));
   }, []);
-  return { state, dismiss };
+  return { state, dismiss, extensions };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -254,16 +280,26 @@ export function LivebuyLiveEntry({ shopId, config = {} }: LivebuyLiveEntryProps)
   const insetX = config.inset?.x ?? LIVE_ENTRY_DEFAULT_INSET.x;
   const insetY = config.inset?.y ?? LIVE_ENTRY_DEFAULT_INSET.y;
 
-  // floating_setting (rb-rn-floating-entry-position-timing) — the ONLY place the host's raw wire
-  // values become a corner / a timing. Everything downstream reads these two resolved values; no
-  // raw string comparison may appear anywhere else in this component.
-  const position = normalizeFloatingPosition(config.position);
-  const timing = normalizeFloatingTiming(config.timing);
-  const delaySeconds = config.delaySeconds ?? LIVE_ENTRY_DEFAULT_DELAY_SECONDS;
-
   const sdkConfig = useSdkConfig(config.sdkConfig);
   const theme = useResolvedTheme(sdkConfig, config.hostOptions);
-  const { state, dismiss } = useLiveEntry(shopId, pollInterval, config.liveEndedSignal);
+  const { state, dismiss, extensions } = useLiveEntry(
+    shopId,
+    pollInterval,
+    config.liveEndedSignal,
+    config.sdkConfig,
+  );
+
+  // floating_setting (rb-rn-floating-entry-position-timing, rb-rn-live-entry-auto-apply-floating-setting)
+  // — the ONLY place host values, the backend `floating_setting` and the built-in fallback become a
+  // corner / a timing / a delay / an on-off. Everything downstream reads these resolved values; no raw
+  // string comparison may appear anywhere else in this component.
+  const setting = resolveFloatingEntrySetting(config.position, config.timing, config.delaySeconds, extensions);
+  const { position, timing, delaySeconds, enabled } = setting;
+  // The appearance effect reads the setting through this ref (NOT through its deps): a backend
+  // `timing` / `delay` that arrives after the entry already appeared must not restart the effect,
+  // which would pull the visible entry back (design D4).
+  const settingRef = useRef(setting);
+  settingRef.current = setting;
 
   // rb-rn-edge-to-edge-safe-area — the system insets the entry still has to clear inside the HOST
   // container it floats in. This container renders no root view of its own (the card is absolutely
@@ -344,13 +380,15 @@ export function LivebuyLiveEntry({ shopId, config = {} }: LivebuyLiveEntryProps)
   // `'immediate'`'s visibility in general, though: right after a real player close, the effect below
   // withholds the entry even on the `'immediate'` path, via the close-grace mechanism
   // (source-pinned by liveEntryPositionTiming.test.ts / liveEntryCloseGracePeriod.test.ts).
-  const [appeared, setAppeared] = useState<boolean>(lbLiveEntryInitialAppeared(timing));
+  const [appeared, setAppeared] = useState<boolean>(() =>
+    lbLiveEntryInitialAppearedFor(config.timing, extensions),
+  );
 
   // The entry is showable once a live is detected and the user has not closed it. This — NOT
   // container mount — is the countdown's origin: the host keeps this container mounted permanently,
   // so counting from mount would let a live that starts later silently degrade `'delay'` into
   // `'immediate'` (design D3).
-  const eligible = !state.dismissed && state.live != null;
+  const eligible = enabled && !state.dismissed && state.live != null;
 
   useEffect(() => {
     if (!eligible) {
@@ -369,7 +407,8 @@ export function LivebuyLiveEntry({ shopId, config = {} }: LivebuyLiveEntryProps)
     // `0`: `waitMs <= 0` is now the ONLY "skip setTimeout, no-op the gate" boundary (replacing the
     // former `timing !== 'delay'` early return), and the `setAppeared(true)` it takes is a
     // same-value no-op against the `'immediate'` initial value below (`lbLiveEntryInitialAppeared`).
-    const existingConfiguredDelayMs = lbLiveEntryAppearDelayMs(timing, delaySeconds);
+    const current = settingRef.current;
+    const existingConfiguredDelayMs = lbLiveEntryAppearDelayMs(current.timing, current.delaySeconds);
     const closeGraceRemainingMs = liveEntryCloseGraceRemainingMs(
       msSinceLastPlayerClose(getLastPlayerClosedAtMs(), Date.now()),
     );
@@ -381,7 +420,10 @@ export function LivebuyLiveEntry({ shopId, config = {} }: LivebuyLiveEntryProps)
     setAppeared(false);
     const timer = setTimeout(() => setAppeared(true), waitMs);
     return () => clearTimeout(timer); // countdown voided when the live ends / is closed / unmounts
-  }, [timing, eligible, delaySeconds]);
+    // deps: the HOST's raw values + `eligible` ONLY. Backend-resolved timing / delay are read via
+    // `settingRef` above — listing them here would restart this effect (and pull back an entry that
+    // already appeared) when the backend setting arrives late.
+  }, [eligible, config.timing, config.delaySeconds]);
 
   // Entrance animation progress (0 → 1), driven only on the `'delay'` path.
   const entranceProgress = useRef(new Animated.Value(0)).current;
@@ -460,7 +502,7 @@ export function LivebuyLiveEntry({ shopId, config = {} }: LivebuyLiveEntryProps)
   // dismissed / no live / still inside the `'delay'` countdown → render only the player Modal if one
   // is open (parity iOS EmptyView / Android early-return, but keep an open default player alive).
   // `appeared` is permanently `true` on the `'immediate'` path, so that path is unchanged.
-  if (state.dismissed || state.live == null || !appeared) {
+  if (!enabled || state.dismissed || state.live == null || !appeared) {
     if (safeAreaProbe == null) return presented != null ? playerModal : null;
     return (
       <>
@@ -480,13 +522,22 @@ export function LivebuyLiveEntry({ shopId, config = {} }: LivebuyLiveEntryProps)
   // (watch-count pill) on THIS entry card only. `FloatingWidget`'s other two callers —
   // `WidgetOverlayView`'s FLOATING content mode and `ReferenceUIDesign`'s minimized preview —
   // omit this prop and keep showing the viewer count; unaffected by this call.
+  //
+  // show-non-live-video (rb-rn-live-entry-show-non-live-video): the card may now hold a replay / ended
+  // video, not only a live. The pixel layer draws its LIVE tag from `liveStatus === 1` alone, so it gets
+  // the DISPLAY copy (`lbLiveEntryDisplayItem`); `FloatingWidget` calls `onTap` with that copy, which is
+  // therefore DISCARDED — routing always uses the ORIGINAL `live` (host `onTapVideo`, the external-platform
+  // check and the default player all see the real object). `onClose` carries no video.
+  const routedTap = externalLiveAwareTap(
+    lbWidgetEffectiveTap(config.onTapVideo, (item) => setPresented(item)),
+  );
   const card = (
     <FloatingWidget
       theme={theme}
-      liveVideo={live}
+      liveVideo={lbLiveEntryDisplayItem(live)}
       live
       showViewerCount={false}
-      onTap={externalLiveAwareTap(lbWidgetEffectiveTap(config.onTapVideo, (item) => setPresented(item)))}
+      onTap={() => routedTap(live)}
       onClose={() => {
         config.onClose?.();
         dismiss(live.id);

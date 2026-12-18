@@ -54,9 +54,11 @@
 // `WidgetModel.isLive` / `CarouselCardView` key on `liveStatus === 1`. We pass
 // `liveVideo` STRAIGHT THROUGH to the card (we never build a live-forced copy —
 // `LBVideoItem` is immutable and we must not mutate the host's model). The card
-// therefore reads LIVE iff `liveVideo.liveStatus === 1`; in practice the container only
-// routes a genuine live stream (`WidgetModel.liveVideo`) into this surface, so it reads
-// LIVE. A non-live `liveVideo` would render as a plain VOD card (no kind badge at all,
+// therefore reads LIVE iff `liveVideo.liveStatus === 1`. The `LivebuyLiveEntry` container no longer
+// routes ONLY genuine lives here (rb-rn-live-entry-show-non-live-video): it may pass a replay / ended
+// video, and for one that still carries `liveStatus === 1` it hands this surface a DISPLAY copy with
+// `liveStatus: 3` so no LIVE tag is drawn — see `lbLiveEntryDisplayItem`; `onTap` therefore receives
+// that copy and the container discards it in favour of the original object. A non-live `liveVideo` renders as a plain VOD card (no kind badge at all,
 // rb-rn-carousel-card-pin-viewers-duration-removal — design R33 retired the「▶ mm:ss」
 // duration pill) instead — an accepted approximation (documented in `CarouselCardView`'s
 // kind mapping). NO separate upcoming / replay handling.

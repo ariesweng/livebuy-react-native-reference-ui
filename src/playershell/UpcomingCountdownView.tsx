@@ -119,7 +119,7 @@ export function UpcomingCountdownView(props: UpcomingCountdownViewProps): ReactE
 
 /**
  * Reformat a backend `publish_at` (`"2026-06-20 20:00:00"`) → the month/day in the current
- * reference-ui language (zh-TW / zh-CN `"6月20日"`, en `"Jun 20"`, ms-MY / id-ID `"20 Jun"`;
+ * reference-ui language (zh-TW / zh-CN `"6月20日"`, en `"Jun 20"`, ms-MY / id-ID `"20 Jun"`, th-TH `"20 มิ.ย."`;
  * rb-rn-i18n-string-table) by pure string components (no Date round-trip →
  * timezone-independent + deterministic). Empty / unexpected shape / invalid month-day → `""`.
  * Mirrors iOS / Android / Flutter `scheduledDate`.

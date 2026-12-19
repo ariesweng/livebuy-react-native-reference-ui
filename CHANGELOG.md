@@ -13,6 +13,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.25.0] - 2026-12-19
+
+> **reference-ui，minor，無型別 BREAKING，但有 ⚠️ 升級後行為差異。** 新增第六語系泰文 `th-TH`；peer `livebuy-react-native-ui` `^1.24.0` → `^1.25.0`；core 隨 `livebuy-react-native` `2.21.0`。
+> **驗證範圍**：來源 change 經獨立驗收（`tsc --noEmit`、`npx jest`）。**RN 沒有模擬器或真機的橋接整合驗證**；真機 e2e 尚未執行。
+
+### Added
+
+- 泰文字串表 `strings.thTH`（166 個 key，另含 RN 專有的 `chat_send_a11y`）、泰文 monthDay（`11 มิ.ย.`，公曆）；`REFERENCE_UI_LANGUAGES` 擴為六語系（`thai-language-reference-ui`）。
+
+### ⚠️ 升級後行為差異
+
+- ⚠️ **泰文裝置、host 未指定語言時，介面語言由英文變泰文**：原生 `4.40.0` 起，裝置語言為泰文（`th`／`th-TH`／`th_TH`）且 host 沒有 `configure(lang:)`／`setLanguage` 時改用 `th-TH`（以前落到 `en`）。請求 `lang` 的送出規則不變（來自裝置語言對應或 host 指定時才送）。要維持英文請明確指定語言；裸碼 `th` 傳給 `configure(lang:)` 不被接受，請用 `th-TH`。
+- ⚠️ **泰文字串表有 75 個 key 為自行翻譯、未經母語者審**（待審清單見 parity-debt-ledger #69）；上線前建議請泰文母語者確認。
+
 ## [1.24.0] - 2026-12-19
 
 > **reference-ui，minor，無型別 BREAKING，但有 ⚠️ 升級後行為差異。** peer `livebuy-react-native-ui` `^1.23.0` → `^1.24.0`；core 隨 `livebuy-react-native` `2.20.0`。

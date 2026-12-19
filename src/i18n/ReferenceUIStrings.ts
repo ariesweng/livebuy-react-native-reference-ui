@@ -19,6 +19,7 @@
 import { en } from './strings.en';
 import { idID } from './strings.idID';
 import { msMY } from './strings.msMY';
+import { thTH } from './strings.thTH';
 import { zhCN } from './strings.zhCN';
 import { zhTW } from './strings.zhTW';
 import {
@@ -37,6 +38,7 @@ export const STRING_TABLES: Readonly<Record<ReferenceUILanguageCode, StringTable
   en,
   'ms-MY': msMY,
   'id-ID': idID,
+  'th-TH': thTH,
 };
 
 export { REFERENCE_UI_LANGUAGES, FALLBACK_LANGUAGE };
@@ -101,13 +103,14 @@ export function text(key: string, args?: TextArgs): string {
 // MARK: - Locale-aware month/day (rb-rn-i18n-string-table D8)
 //
 // Same output as iOS (`DateFormatter` CLDR `MMMd`) / Android (ICU `getInstanceForSkeleton("MMMd")`):
-// zh-TW / zh-CN `6月11日`, en `Jun 11`, ms-MY / id-ID `11 Jun`. Implemented with fixed CLDR
+// zh-TW / zh-CN `6月11日`, en `Jun 11`, ms-MY / id-ID `11 Jun`, th-TH `11 มิ.ย.` (Gregorian). Implemented with fixed CLDR
 // abbreviated month names instead of `Intl.DateTimeFormat` because Hermes' `Intl` support varies by
 // RN version / build flags (and may lack ms / id data) — a fixed table is deterministic everywhere.
 // A jest test cross-checks every month against Node's full-ICU `Intl` output.
 
 const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MS_MONTHS = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
+const TH_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 const ID_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
 /** Days in `month` of a leap year (2/29 stays valid — the year is not displayed). */
@@ -126,6 +129,8 @@ export function monthDay(month: number, day: number, language: string): string {
       return `${day} ${MS_MONTHS[month - 1]}`;
     case 'id-ID':
       return `${day} ${ID_MONTHS[month - 1]}`;
+    case 'th-TH':
+      return `${day} ${TH_MONTHS[month - 1]}`;
     default:
       // zh-TW / zh-CN (and any unknown code, which the store never produces).
       return `${month}月${day}日`;

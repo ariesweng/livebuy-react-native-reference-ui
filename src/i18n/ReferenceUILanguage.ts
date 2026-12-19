@@ -22,8 +22,8 @@
 
 import { useSyncExternalStore } from 'react';
 
-/** The 5 locales reference-ui ships string tables for — same set as core's `currentLanguage`. */
-export const REFERENCE_UI_LANGUAGES = ['zh-TW', 'zh-CN', 'en', 'ms-MY', 'id-ID'] as const;
+/** The 6 locales reference-ui ships string tables for — same set as core's `currentLanguage`. */
+export const REFERENCE_UI_LANGUAGES = ['zh-TW', 'zh-CN', 'en', 'ms-MY', 'id-ID', 'th-TH'] as const;
 
 export type ReferenceUILanguageCode = (typeof REFERENCE_UI_LANGUAGES)[number];
 
@@ -35,7 +35,7 @@ export type ReferenceUILanguageCode = (typeof REFERENCE_UI_LANGUAGES)[number];
  */
 export const FALLBACK_LANGUAGE: ReferenceUILanguageCode = 'en';
 
-/** Map any value to one of the 5 supported codes (anything else → `FALLBACK_LANGUAGE`, i.e. en). */
+/** Map any value to one of the 6 supported codes (anything else → `FALLBACK_LANGUAGE`, i.e. en). */
 export function normalizeLanguage(value: unknown): ReferenceUILanguageCode {
   return typeof value === 'string' && (REFERENCE_UI_LANGUAGES as readonly string[]).includes(value)
     ? (value as ReferenceUILanguageCode)

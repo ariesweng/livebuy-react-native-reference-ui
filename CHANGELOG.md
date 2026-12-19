@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.25.1] - 2026-12-19
+
+> **reference-ui，patch，無 BREAKING。** peer `livebuy-react-native-ui` `^1.25.0` → `^1.25.1`；本版沒有 reference-ui 程式碼變更，core 隨 `livebuy-react-native` `2.21.1`（原生依賴 `4.40.1`）。
+> **驗證範圍**：發版準備，未重跑 reference-ui 驗證；**RN 沒有模擬器或真機的橋接整合驗證**；真機 e2e 尚未執行。
+
 ## [1.25.0] - 2026-12-19
 
 > **reference-ui，minor，無型別 BREAKING，但有 ⚠️ 升級後行為差異。** 新增第六語系泰文 `th-TH`；peer `livebuy-react-native-ui` `^1.24.0` → `^1.25.0`；core 隨 `livebuy-react-native` `2.21.0`。

@@ -221,6 +221,13 @@ export interface CarouselProps {
    * confirmed-empty `null` return) is completely unaffected by this prop.
    */
   readonly showsHeader?: boolean;
+  /**
+   * HOST text color override (6-digit hex) applied AFTER `derive`
+   * (`ReferenceUIWidgetEmbedTheme.applyHostOverride`). Omitted / unparseable -> no override.
+   */
+  readonly widgetTextColor?: string;
+  /** HOST background color override — same rule as {@link widgetTextColor}. */
+  readonly widgetBackgroundColor?: string;
 }
 
 /**
@@ -298,6 +305,8 @@ export function Carousel(props: CarouselProps): ReactElement | null {
     widgetBgcolor = null,
     loading = false,
     showsHeader = true,
+    widgetTextColor,
+    widgetBackgroundColor,
   } = props;
 
   // EMBED COLORS (rb-rn-widget-embed-colors): overlay the two `/sdk/widget` values onto
@@ -305,7 +314,13 @@ export function Carousel(props: CarouselProps): ReactElement | null {
   // `cardEls` — so the windowed row AND the `scrollable` ScrollView branch below, plus
   // every `CarouselCardView` they contain, all paint with the derived value. Unconfigured
   // → `derive` hands back `resolvedTheme` itself, so today's pixels are untouched.
-  const theme = ReferenceUIWidgetEmbedTheme.derive(resolvedTheme, widgetColor, widgetBgcolor);
+  // Host override runs AFTER derive (host > backend widget colors > minimal); both unset
+  // -> the same reference comes back.
+  const theme = ReferenceUIWidgetEmbedTheme.applyHostOverride(
+    ReferenceUIWidgetEmbedTheme.derive(resolvedTheme, widgetColor, widgetBgcolor),
+    widgetTextColor,
+    widgetBackgroundColor,
+  );
 
   // Preview scroll signal (see the file header). Hook is unconditional (rules of hooks); only the
   // `scrollable` branch below provides / emits it — the windowed plain Row never touches it.

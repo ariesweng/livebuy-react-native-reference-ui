@@ -251,6 +251,16 @@ export interface WidgetOverlayViewProps {
    * branch only — grid / floating / minimized never had a header concept.
    */
   readonly showsHeader?: boolean;
+
+  /**
+   * HOST widget text color override (6-digit hex, `#` optional). Forwarded RAW to the
+   * CAROUSEL and GRID branches only, whose surfaces apply it after `derive`
+   * (`ReferenceUIWidgetEmbedTheme.applyHostOverride`). NEVER applied here (RD2 trap) and
+   * never fed to floating / minimized. Omitted -> no override.
+   */
+  readonly widgetTextColor?: string;
+  /** HOST widget background color override — same routing as {@link widgetTextColor}. */
+  readonly widgetBackgroundColor?: string;
 }
 
 /**
@@ -280,6 +290,8 @@ export function WidgetOverlayView(props: WidgetOverlayViewProps): ReactElement |
     onExpand,
     onCloseMinimized,
     showsHeader,
+    widgetTextColor,
+    widgetBackgroundColor,
   } = props;
 
   // Coalesced re-read tick (parity with the family-1/2/3/4 containers + the Flutter
@@ -331,6 +343,8 @@ export function WidgetOverlayView(props: WidgetOverlayViewProps): ReactElement |
           // floating / minimized from the same `theme`, see the trap note above).
           widgetColor={model.widgetColor}
           widgetBgcolor={model.widgetBgcolor}
+          widgetTextColor={widgetTextColor}
+          widgetBackgroundColor={widgetBackgroundColor}
           // rb-rn-widget-loading-placeholder (design D9) — first-load placeholder.
           loading={model.isLoading}
           onTapVideo={routedTapVideo}
@@ -355,6 +369,8 @@ export function WidgetOverlayView(props: WidgetOverlayViewProps): ReactElement |
           // RAW embed colors — passed through the wrapper to the grid, which derives.
           widgetColor={model.widgetColor}
           widgetBgcolor={model.widgetBgcolor}
+          widgetTextColor={widgetTextColor}
+          widgetBackgroundColor={widgetBackgroundColor}
           // rb-rn-widget-loading-placeholder (design D9) — first-load placeholder.
           initialLoading={model.isLoading}
           onTapVideo={routedTapVideo}

@@ -13,6 +13,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.26.0] - 2026-12-21
+
+> **reference-ui，minor，無型別 BREAKING，有 ⚠️ 升級後行為差異。** peer `livebuy-react-native-ui` 維持 `^1.25.1`（ui 與 core 本輪不發）。
+> **驗證範圍**：來源 change 經獨立驗收（`tsc --noEmit`、`npx jest`）；**RN 沒有模擬器或真機的橋接整合驗證**；真機 e2e 尚未執行。
+
+### Added
+
+- `LivebuyWidgetConfig` 新增選填 `widgetTextColor`／`widgetBackgroundColor`：host 可覆寫輪播與影音商城的文字色與背景色（host > 後台 `widget_color`／`widget_bgcolor` > 內建預設；不影響懸浮窗、縮小窗與播放器；不檢查對比度、不支援透明）。`WidgetOverlayView` 也開放同名 props。
+
+### Changed
+
+- ⚠️ 主色與字級合併順序改為 host > 後台 `sdkConfig.theme` > 內建預設（原為後台優先）。目前正式機沒有商家設定 `sdkConfig.theme`，實際不受影響。
+- ⚠️ 色碼解析接受 3 碼縮寫（`#F36` 等同 `#FF3366`，與 iOS／Android 一致）；整串須為 ASCII 十六進位，其餘視為沒給。
+
 ## [1.25.1] - 2026-12-19
 
 > **reference-ui，patch，無 BREAKING。** peer `livebuy-react-native-ui` `^1.25.0` → `^1.25.1`；本版沒有 reference-ui 程式碼變更，core 隨 `livebuy-react-native` `2.21.1`（原生依賴 `4.40.1`）。

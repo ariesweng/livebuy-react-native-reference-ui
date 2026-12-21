@@ -364,6 +364,9 @@ export function LivebuyWidget(props: LivebuyWidgetProps): ReactElement {
             // Carousel header row visibility (rb-rn-widget-carousel-header-visibility) —
             // pure pass-through, default `true` (opt-out) when omitted.
             showsHeader: config.showsHeader,
+            // Host widget color override (applied after the backend widget colors).
+            widgetTextColor: config.widgetTextColor,
+            widgetBackgroundColor: config.widgetBackgroundColor,
           })
         : null}
       {usingDemo ? (

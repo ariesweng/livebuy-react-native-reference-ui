@@ -106,6 +106,19 @@ export interface LivebuyWidgetConfig {
    */
   showsHeader?: boolean;
   /**
+   * Host override of the widget surfaces' TEXT color (6-digit hex, `#` optional). Wins over
+   * the backend `widget_color` (host > backend widget colors > minimal palette). Applies
+   * to the carousel and video-shop grid only; floating / minimized / player are
+   * unaffected. Empty / unparseable -> treated as not set. No contrast check, no
+   * transparency. Default `undefined`. Not part of `LBUIOptions`.
+   */
+  widgetTextColor?: string;
+  /**
+   * Host override of the widget surfaces' BACKGROUND color — same rules as
+   * {@link widgetTextColor} (wins over the backend `widget_bgcolor`).
+   */
+  widgetBackgroundColor?: string;
+  /**
    * Called after the first load with the ordered video feed, so a host can keep its own
    * list state in sync (e.g. a floating live-entry preview). Default: none.
    */

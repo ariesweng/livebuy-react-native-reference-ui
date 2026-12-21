@@ -216,6 +216,13 @@ export interface VideoShopGridProps {
    */
   readonly widgetBgcolor?: string | null;
   /**
+   * HOST text color override (6-digit hex) applied AFTER `derive`
+   * (`ReferenceUIWidgetEmbedTheme.applyHostOverride`). Omitted / unparseable -> no override.
+   */
+  readonly widgetTextColor?: string;
+  /** HOST background color override — same rule as {@link widgetTextColor}. */
+  readonly widgetBackgroundColor?: string;
+  /**
    * Card tap → host-wired exit (→ host → core open player for `item.id`). Omitted for
    * demo / golden instances. This layer NEVER opens the player itself.
    */
@@ -339,6 +346,8 @@ export function VideoShopGrid(props: VideoShopGridProps): ReactElement | null {
     productCard,
     widgetColor = 1,
     widgetBgcolor = null,
+    widgetTextColor,
+    widgetBackgroundColor,
     onTapVideo,
     onLoadMore,
     initialLoading = false,
@@ -349,7 +358,13 @@ export function VideoShopGrid(props: VideoShopGridProps): ReactElement | null {
   // `theme.background`, the one place `widget_bgcolor` is visible on any widget surface —
   // reads this derived value. Unconfigured → `derive` hands back `resolvedTheme` itself,
   // so today's pixels (and every existing baseline) are untouched.
-  const theme = ReferenceUIWidgetEmbedTheme.derive(resolvedTheme, widgetColor, widgetBgcolor);
+  // Host override runs AFTER derive (host > backend widget colors > minimal); both unset
+  // -> the same reference comes back.
+  const theme = ReferenceUIWidgetEmbedTheme.applyHostOverride(
+    ReferenceUIWidgetEmbedTheme.derive(resolvedTheme, widgetColor, widgetBgcolor),
+    widgetTextColor,
+    widgetBackgroundColor,
+  );
 
   // Live container-width-derived cell width (rb-rn-grid-cell-width-responsive). Seeded
   // from the CELL_WIDTH fallback so the first paint (before onLayout fires) still draws

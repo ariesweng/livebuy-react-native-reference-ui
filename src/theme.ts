@@ -1,7 +1,7 @@
 // rb-rn-scaffold — reference-ui theme model + resolver (PURE TypeScript).
 //
 // Parity source: flutter-reference-ui/lib/src/reference_ui_theme.dart
-// (ReferenceUITheme + ReferenceUIThemeResolver, merge precedence core > host >
+// (ReferenceUITheme + ReferenceUIThemeResolver, merge precedence host > core >
 // minimal) and iOS/Android `ReferenceUIThemeResolver`. RN consumes hex strings
 // directly (unlike Flutter's `Color` objects), so colors are kept as `#RRGGBB`
 // strings.
@@ -42,7 +42,8 @@ export const MINIMAL_PALETTE: ReferenceUITheme = {
 
 /**
  * Validate + normalize a hex color string to `#RRGGBB` (uppercase).
- * Accepts `#RRGGBB` or `RRGGBB`. Malformed / empty / nullish → `null`
+ * Accepts `#RRGGBB` / `RRGGBB` and the 3-digit shorthand `#RGB` / `RGB`
+ * (expanded to 6 digits). Malformed / empty / nullish → `null`
  * (so the resolver falls through to the next precedence source).
  *
  * Mirrors the iOS / Android / Flutter `colorFromHex` contract.
@@ -51,7 +52,14 @@ export function colorFromHex(hex: string | null | undefined): string | null {
   if (hex == null) return null;
   const trimmed = hex.trim();
   if (trimmed.length === 0) return null;
-  const body = trimmed.startsWith('#') ? trimmed.slice(1) : trimmed;
+  let body = trimmed.startsWith('#') ? trimmed.slice(1) : trimmed;
+  // Expand 3-digit shorthand (#RGB → #RRGGBB), like iOS / Android / Flutter.
+  if (body.length === 3) {
+    body = body
+      .split('')
+      .map((c) => `${c}${c}`)
+      .join('');
+  }
   if (!/^[0-9a-fA-F]{6}$/.test(body)) return null;
   return `#${body.toUpperCase()}`;
 }
@@ -59,8 +67,10 @@ export function colorFromHex(hex: string | null | undefined): string | null {
 /**
  * Pure, side-effect-free theme resolver.
  *
- * Field-wise merge with precedence **core > host > minimal**, mirroring
- * `ConfigMerger` (`sdkConfig.theme?.X ?? hostOptions?.theme?.X ?? templateDefault`).
+ * Field-wise merge with precedence **host > core > minimal**
+ * (`hostOptions?.theme?.X ?? coreTheme?.X ?? minimal`). This theme order is
+ * deliberately the reverse of the view-model layer's `ConfigMerger`; the
+ * "backend config wins" rule for other settings is unaffected.
  *
  * Core `LBSdkTheme` only carries `primaryColor` (→ accent) and `fontScale`;
  * `background` / `text` / `cornerRadius` are not overridable by core/host
@@ -73,11 +83,11 @@ export const ReferenceUIThemeResolver = {
   }): ReferenceUITheme {
     const { coreTheme, hostOptions } = args;
     const accent =
-      colorFromHex(coreTheme?.primaryColor) ??
       colorFromHex(hostOptions?.theme?.primaryColor) ??
+      colorFromHex(coreTheme?.primaryColor) ??
       MINIMAL_PALETTE.accent;
     const fontScale =
-      coreTheme?.fontScale ?? hostOptions?.theme?.fontScale ?? MINIMAL_PALETTE.fontScale;
+      hostOptions?.theme?.fontScale ?? coreTheme?.fontScale ?? MINIMAL_PALETTE.fontScale;
     return {
       accent,
       background: MINIMAL_PALETTE.background,

@@ -96,6 +96,10 @@ export interface ScrollableVideoShopProps {
   readonly widgetColor?: number;
   /** RAW `widget_bgcolor` wire value — the same PASS-THROUGH hop as {@link widgetColor}. */
   readonly widgetBgcolor?: string | null;
+  /** HOST text color override — PASS-THROUGH to the grid, which applies it after `derive`. */
+  readonly widgetTextColor?: string;
+  /** HOST background color override — PASS-THROUGH, same as {@link widgetTextColor}. */
+  readonly widgetBackgroundColor?: string;
   /**
    * First-load-in-flight placeholder gate — a PASS-THROUGH parameter (same shape as
    * `productCard` / `widgetColor` above): this wrapper adds no pixels, it only hands
@@ -125,6 +129,8 @@ export function ScrollableVideoShopView(props: ScrollableVideoShopProps): ReactE
     productCard,
     widgetColor,
     widgetBgcolor,
+    widgetTextColor,
+    widgetBackgroundColor,
     initialLoading,
     onTapVideo,
     onLoadMore,
@@ -182,6 +188,8 @@ export function ScrollableVideoShopView(props: ScrollableVideoShopProps): ReactE
           // (`ReferenceUIWidgetEmbedTheme.derive`); this wrapper draws nothing itself.
           widgetColor={widgetColor}
           widgetBgcolor={widgetBgcolor}
+          widgetTextColor={widgetTextColor}
+          widgetBackgroundColor={widgetBackgroundColor}
           initialLoading={initialLoading}
           onTapVideo={onTapVideo}
           onLoadMore={onLoadMore}

@@ -36,7 +36,14 @@
 //
 // Effective priority (high → low):
 //
-//     sdkConfig.theme  >  widget colors (here)  >  LBUIOptions  >  minimal palette
+//     host override (applyHostOverride)  >  widget colors (derive)  >  minimal palette
+//
+// `background` / `text` ONLY. `sdkConfig.theme` / `LBUIOptions` decide just `accent` /
+// `fontScale` (the resolver) and do not take part in this order. Processing order:
+// `ReferenceUIThemeResolver.resolve` -> `derive` -> `applyHostOverride` (all on a
+// surface-local theme, never on a shared one). The host override lives on the reference-ui
+// drop-in container only (`widgetTextColor` / `widgetBackgroundColor`), NOT in `LBUIOptions`
+// and NOT an input of the resolver.
 //
 // Pure — no global reads, NO react / react-native import, runnable in plain node.
 
@@ -94,6 +101,29 @@ export const ReferenceUIWidgetEmbedTheme = {
 
     // Spread (not a field-by-field rebuild) so a future token added to `ReferenceUITheme`
     // is carried through untouched by construction.
+    return { ...theme, text, background };
+  },
+
+  /**
+   * Overlay the HOST's explicit widget colors AFTER {@link derive} (widget surfaces only).
+   * A six-digit hex (`#` optional) that `colorFromHex` accepts overrides `text` /
+   * `background` with that exact color (any color, not only white). `''`, `null`,
+   * `undefined`, whitespace and anything unparseable mean "host gave nothing": never
+   * thrown, never read as transparent. No contrast check; no transparency support.
+   *
+   * @returns the same object reference when neither input applies (identity, like
+   *          {@link derive}); otherwise a NEW theme where at most `text` / `background`
+   *          differ (`accent` / `cornerRadius` / `fontScale` untouched). The input is
+   *          never mutated.
+   */
+  applyHostOverride(
+    theme: ReferenceUITheme,
+    textHex: string | null | undefined,
+    backgroundHex: string | null | undefined,
+  ): ReferenceUITheme {
+    const text = colorFromHex(textHex) ?? theme.text;
+    const background = colorFromHex(backgroundHex) ?? theme.background;
+    if (text === theme.text && background === theme.background) return theme;
     return { ...theme, text, background };
   },
 };

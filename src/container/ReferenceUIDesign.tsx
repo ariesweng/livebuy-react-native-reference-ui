@@ -182,6 +182,13 @@ export interface WidgetSurfaceContext {
    * 「查看更多 ›」link). No effect on grid / floating / minimized (no header concept).
    */
   readonly showsHeader?: boolean;
+  /**
+   * HOST widget text color override (`LivebuyWidgetConfig.widgetTextColor`), raw hex,
+   * forwarded to `WidgetOverlayView` (carousel / grid branches only). Omitted -> none.
+   */
+  readonly widgetTextColor?: string;
+  /** HOST widget background color override (`LivebuyWidgetConfig.widgetBackgroundColor`). */
+  readonly widgetBackgroundColor?: string;
 }
 
 /** Inputs for the minimize floating-preview card. */
@@ -280,6 +287,8 @@ export const MinimalDesign: ReferenceUIDesign = {
         onSeeMore={context.onSeeMore}
         onLoadMore={context.onLoadMore}
         showsHeader={context.showsHeader}
+        widgetTextColor={context.widgetTextColor}
+        widgetBackgroundColor={context.widgetBackgroundColor}
       />
     );
   },

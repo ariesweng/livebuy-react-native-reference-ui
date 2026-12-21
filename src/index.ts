@@ -11,7 +11,7 @@
 // skeleton state (unresolved). Do NOT run tsc/jest against this skeleton.
 
 // rb-rn-scaffold D2 — ReferenceUITheme + ReferenceUIThemeResolver (pure-function
-// merge core > host > minimal, mirroring ConfigMerger precedence) + colorFromHex
+// merge host > core > minimal) + colorFromHex
 // helper + the minimal palette const (design/templates/minimal/*.jsx; same
 // values as iOS / Android / Flutter).
 export { ReferenceUIThemeResolver, colorFromHex, MINIMAL_PALETTE } from './theme';
